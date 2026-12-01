@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sahayak</title>
+  <link rel="stylesheet" href="sidepanel.css">
+  <script src="https://js.puter.com/v2/"></script>
+</head>
+<body>
+  <div id="app">
+    <header class="header">
+      <div class="logo">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+        </svg>
+        <span>Sahayak</span>
+      </div>
+      <div class="header-actions">
+        <select id="languageToggle" class="language-toggle">
+          <option value="english">English</option>
+          <option value="hinglish">Hinglish</option>
+        </select>
+        <button id="stopAgentBtn" class="btn btn-danger stop-btn" style="display: none;">Stop</button>
+      </div>
+    </header>
+    
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="summarize" class="tab-btn active">Summarize</button>
+      <button role="tab" data-tab="chat" class="tab-btn">Chat</button>
+      <button role="tab" data-tab="agent" class="tab-btn">Agent</button>
+      <button role="tab" data-tab="skills" class="tab-btn">Skills</button>
+      <button role="tab" data-tab="settings" class="tab-btn">Settings</button>
+    </nav>
+    
+    <main class="main">
+      <section id="summarizeTab" class="tab-panel active" role="tabpanel">
+        <div id="summarizeView"></div>
+      </section>
+      
+      <section id="chatTab" class="tab-panel" role="tabpanel">
+        <div id="chatInterface"></div>
+      </section>
+      
+      <section id="agentTab" class="tab-panel" role="tabpanel">
+        <div id="agentControls"></div>
+      </section>
+      
+      <section id="skillsTab" class="tab-panel" role="tabpanel">
+        <div id="skillsManager"></div>
+      </section>
+      
+      <section id="settingsTab" class="tab-panel" role="tabpanel">
+        <div id="settingsPanel"></div>
+      </section>
+    </main>
+    
+    <div id="toastContainer" class="toast-container"></div>
+  </div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+{
+  "manifest_version": 3,
+  "name": "Sahayak",
+  "version": "1.0.0",
+  "description": "Your browser side-panel AI agent - read, understand, act with approval (powered by Puter.js)",
+  "icons": {
+    "16": "assets/icons/icon-16.svg",
+    "32": "assets/icons/icon-32.svg",
+    "48": "assets/icons/icon-48.svg",
+    "128": "assets/icons/icon-128.svg"
+  },
+  "action": {
+    "default_title": "Open Sahayak",
+    "default_icon": "assets/icons/icon-32.svg"
+  },
+  "side_panel": {
+    "default_path": "sidepanel/sidepanel.html"
+  },
+  "background": {
+    "service_worker": "background/service-worker.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content-scripts/page-reader.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content-scripts/element-scanner.js"],
+      "run_at": "document_end",
+      "all_frames": false
+    }
+  ],
+  "permissions": [
+    "sidePanel",
+    "storage",
+    "scripting",
+    "activeTab",
+    "tabs",
+    "contextMenus",
+    "downloads"
+  ],
+  "host_permissions": [
+    "https://js.puter.com/*",
+    "https://api.puter.com/*",
+    "https://www.youtube.com/*"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' https://js.puter.com; object-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://js.puter.com https://api.puter.com https://www.youtube.com"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["assets/badge.svg", "assets/icons/*"],
+      "matches": ["<all_urls>"]
+    }
+  ],
+  "options_ui": {
+    "page": "sidepanel/sidepanel.html#settings",
+    "open_in_tab": false
+  }
+}

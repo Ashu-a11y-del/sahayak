@@ -1,0 +1,32 @@
+{
+  "name": "sahayak",
+  "version": "1.0.0",
+  "description": "Chrome side-panel AI agent - read, understand, act with approval",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node build.js --watch",
+    "build": "node build.js",
+    "zip": "node build.js --zip",
+    "lint": "eslint src --ext .js,.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "archiver": "^7.0.0",
+    "esbuild": "^0.21.0",
+    "eslint": "^8.57.0",
+    "glob": "^11.0.0",
+    "prettier": "^3.3.0",
+    "typescript": "^5.5.0",
+    "vitest": "^2.0.0",
+    "zod": "^3.23.0"
+  },
+  "dependencies": {
+    "@heyputer/puter.js": "^2.6.5",
+    "isarray": "^2.0.5"
+  },
+  "allowScripts": {
+    "esbuild@0.21.5": true
+  }
+}
