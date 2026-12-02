@@ -2,10 +2,18 @@
 
 **Your browser side-panel AI agent — read, understand, see, remember, act with approval.**
 
+[![Release v1.0.0](https://img.shields.io/github/v/release/Ashu-a11y-del/sahayak?label=release&color=2563eb)](https://github.com/Ashu-a11y-del/sahayak/releases/tag/v1.0.0)
+[![CI](https://github.com/Ashu-a11y-del/sahayak/actions/workflows/ci.yml/badge.svg)](https://github.com/Ashu-a11y-del/sahayak/actions/workflows/ci.yml)
+[![Landing page](https://img.shields.io/badge/landing%20page-ashu--a11y--del.github.io%2Fsahayak-2563eb)](https://ashu-a11y-del.github.io/sahayak/)
+
 Sahayak is a Manifest V3 browser extension (Chrome / Edge) that lives in the side panel and helps
 students and professionals work with the web: summarize articles and YouTube videos, chat with the
 current page, ask questions about what is on screen, and let an AI agent perform multi-step browser
 tasks — with a human approving every single action.
+
+**Install:** download [`sahayak-v1.0.0.zip`](https://github.com/Ashu-a11y-del/sahayak/releases/tag/v1.0.0)
+→ unzip → `edge://extensions` (or `chrome://extensions`) → Developer mode → **Load unpacked** → pick
+the folder. Then paste your own Gemini API key in **Settings**. No key ships with the release.
 
 ---
 
@@ -174,3 +182,13 @@ docs/                    GitHub Pages landing site and screenshots
 ## License
 
 MIT
+
+---
+
+## Links
+
+- **Release v1.0.0** — https://github.com/Ashu-a11y-del/sahayak/releases/tag/v1.0.0
+- **Release notes** — [`docs/release-notes-v1.0.0.md`](docs/release-notes-v1.0.0.md)
+- **Landing page** — https://ashu-a11y-del.github.io/sahayak/
+- **Issue tracker** — https://github.com/Ashu-a11y-del/sahayak/issues
+- **Acceptance walkthroughs** — `week1-acceptance.md` … `week4-acceptance.md`
