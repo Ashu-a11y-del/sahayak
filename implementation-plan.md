@@ -298,10 +298,10 @@ Local profile, skills, safety rails, public release package
 ### Day 32: Release
 | ID | Task | Details |
 |----|------|---------|
-| 4.28 | Create GitHub Release v1.0.0 | Tag, notes, attach zip |
-| 4.29 | Verify GitHub Pages deploys | Custom domain or `username.github.io/sahayak` |
-| 4.30 | Announce / share | |
-| 4.31 | Tag `week4-complete` / `v1.0.0` | Git tag |
+| 4.28 | Create GitHub Release v1.0.0 | Tag, notes, attach zip — done (release id 466528233, asset `sahayak-v1.0.0.zip`) |
+| 4.29 | Verify GitHub Pages deploys | Custom domain or `username.github.io/sahayak` — done (Pages enabled on `master:/docs`, live at https://ashu-a11y-del.github.io/sahayak/) |
+| 4.30 | Announce / share | Done (announcement issue #1, repo description + topics, release notes in `docs/release-notes-v1.0.0.md`) |
+| 4.31 | Tag `week4-complete` / `v1.0.0` | Git tag — done (both pushed to origin) |
 
 ### Week 4 Deliverables
 - [x] Profile CRUD + form fill
@@ -379,6 +379,21 @@ Phase 0
 | 2 | All 5 Week 2 acceptance criteria ✓ |
 | 3 | All 9 Week 3 acceptance criteria ✓ |
 | 4 | All 9 Week 4 acceptance criteria + 12 DoD items ✓ |
+
+---
+
+## Release Checklist — v1.0.0 (shipped 2026-12-02)
+
+| Item | Status |
+|------|--------|
+| `npm run lint` / `npm run typecheck` / `npm test` / `npm run build` / `npm run zip` | ✓ (264 tests / 24 files) |
+| GitHub CI on `master` | ✓ green |
+| Release workflow `.github/workflows/release.yml` | ✓ ran on the `v1.0.0` tag |
+| GitHub Release `v1.0.0` + `sahayak-v1.0.0.zip` asset | ✓ https://github.com/Ashu-a11y-del/sahayak/releases/tag/v1.0.0 |
+| GitHub Pages landing page | ✓ https://ashu-a11y-del.github.io/sahayak/ |
+| Tags `week4-complete` + `v1.0.0` | ✓ pushed to origin |
+| No API key in the repository | ✓ `git grep` clean, `.env` git-ignored |
+| Manual Edge walkthrough | `week4-acceptance.md` (checklist to tick on a real browser run) |
 
 ---
 
