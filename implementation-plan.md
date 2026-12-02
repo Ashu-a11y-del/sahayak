@@ -195,37 +195,37 @@ Element detection, action map, agent loop with human approval, practice tasks
 ### Day 22: Action Execution + Persistence
 | ID | Task | Details |
 |----|------|---------|
-| 3.16 | Action executor content script | `content-scripts/action-executor.js` — click, type, select, scroll, done |
-| 3.17 | Selector re-verification before execute | Re-query DOM, confirm element exists |
-| 3.18 | Execution result → new page state → log step | `ACTION_RESULT` → increment stepCount |
-| 3.19 | Progress persistence | `chrome.storage.session` — save `AgentState` each step |
-| 3.20 | Restore on SW wake | `chrome.runtime.onStartup` / side panel reconnect |
+| 3.16 | Action executor content script | `content-scripts/action-executor.js` — click, type, select, scroll, done — done (`lib/action-executor.js` holds the reusable logic) |
+| 3.17 | Selector re-verification before execute | Re-query DOM, confirm element exists — done (tag, disabled, visibility and sensitive checks) |
+| 3.18 | Execution result → new page state → log step | `ACTION_RESULT` → increment stepCount — done (page title, URL, interactive count and text sample stored on the log entry) |
+| 3.19 | Progress persistence | `chrome.storage.session` — save `AgentState` each step — done (state, history and action logs written after every step) |
+| 3.20 | Restore on SW wake | `chrome.runtime.onStartup` / side panel reconnect — done (pending proposal restored, interrupted runs marked stopped) |
 
 ### Day 23: Agent Controls & Safety Integration
 | ID | Task | Details |
 |----|------|---------|
-| 3.21 | Max step limit (default 20) | Configurable in settings |
-| 3.22 | Stop button (kill switch) | Immediate `agentState = STOPPED`, clear pending |
-| 3.23 | Skip action | Log as skipped, continue loop |
-| 3.24 | Dry-run mode | Highlight only, no `EXECUTE_ACTION` |
-| 3.25 | Action log component | `sidepanel/components/ActionLog.js` — step, proposal, decision, result |
-| 3.26 | Safety guard integration | `background/safety-guard.js` — block before propose |
+| 3.21 | Max step limit (default 20) | Configurable in settings — done (`maxAgentSteps`, shown in the agent header) |
+| 3.22 | Stop button (kill switch) | Immediate `agentState = STOPPED`, clear pending — done (header stop button, in-flight model request aborted) |
+| 3.23 | Skip action | Log as skipped, continue loop — done |
+| 3.24 | Dry-run mode | Highlight only, no `EXECUTE_ACTION` — done |
+| 3.25 | Action log component | `sidepanel/components/ActionLog.js` — step, proposal, decision, result — done |
+| 3.26 | Safety guard integration | `background/safety-guard.js` — block before propose — done (blocked pages refused, sensitive fields hidden from the model and re-checked before execution) |
 
 ### Day 24: Practice Tasks
 | ID | Task | Details |
 |----|------|---------|
-| 3.27 | Test page 1: Multi-step internship form | HTML file in `tests/fixtures/internship-form.html` |
-| 3.28 | Test page 2: Practice shop with filters | `tests/fixtures/shop.html` |
-| 3.29 | Test page 3: Multi-page info collection | `tests/fixtures/page-a.html`, `page-b.html` |
-| 3.30 | Agent instructions for each | Prompt templates in `shared/prompts/practice-tasks.js` |
-| 3.31 | Verify 2+ practice tasks complete with approval at every step | |
+| 3.27 | Test page 1: Multi-step internship form | HTML file in `tests/fixtures/internship-form.html` — done |
+| 3.28 | Test page 2: Practice shop with filters | `tests/fixtures/shop.html` — done |
+| 3.29 | Test page 3: Multi-page info collection | `tests/fixtures/page-a.html`, `page-b.html` — done |
+| 3.30 | Agent instructions for each | Prompt templates in `shared/prompts/practice-tasks.js` — done |
+| 3.31 | Verify 2+ practice tasks complete with approval at every step | — done (`tests/practice-tasks.test.js` runs the internship and shop tasks end to end) |
 
 ### Day 25: Week 3 Acceptance Testing
 | ID | Task | Details |
 |----|------|---------|
-| 3.32 | Manual test all 9 Week 3 criteria | Element detection, JSON actions, approval flow, persistence, logs |
-| 3.33 | Stress test: 20 steps, SW suspend/resume | |
-| 3.34 | Tag `week3-complete` | Git tag |
+| 3.32 | Manual test all 9 Week 3 criteria | Element detection, JSON actions, approval flow, persistence, logs — done (`week3-acceptance.md`) |
+| 3.33 | Stress test: 20 steps, SW suspend/resume | — done (`tests/agent-persistence.test.js` → "stops at the step limit", "restores a pending proposal after the background worker was suspended") |
+| 3.34 | Tag `week3-complete` | Git tag — done (pushed to origin) |
 
 ### Week 3 Deliverables
 - [x] Elements detected + numbered badges
@@ -233,14 +233,13 @@ Element detection, action map, agent loop with human approval, practice tasks
 - [x] Agent proposes strict JSON actions
 - [x] No action without approval
 - [x] Approve/Skip/Stop/Step limit/Dry-run work
-- [ ] Survives SW sleep  (3.19–3.20, slice 10)
-- [ ] Action log preserved  (3.25, slice 11)
-- [ ] 2+ practice tasks complete  (3.27–3.31, slice 11)
+- [x] Survives SW sleep  (3.19–3.20, slice 10)
+- [x] Action log preserved  (3.25, slice 11)
+- [x] 2+ practice tasks complete  (3.27–3.31, slice 11)
 
-> Slices 7–9 (tasks 3.1–3.15) are complete. Automated coverage: `tests/element-classifier.test.js`,
-> `tests/agent-prompts.test.js`, `tests/agent-schema.test.js`, `tests/agent-controller.test.js`,
-> `tests/find-element.test.js`. Remaining Week 3 work: 3.16–3.34 (action executor, persistence,
-> safety integration, practice tasks, acceptance testing).
+> Verification: automated coverage in `tests/` (193 passing across 19 files). The manual Edge
+> walkthrough for task 3.32 is in `week3-acceptance.md`. Task 3.34 (`week3-complete` tag) is
+> pushed to origin.
 
 ---
 

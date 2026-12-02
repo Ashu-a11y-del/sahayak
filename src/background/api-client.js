@@ -34,7 +34,7 @@ const DEFAULT_GROQ_API_KEY = process.env.GROQ_API_KEY || '';
 class ApiClient {
   constructor() {
     this.currentModelIndex = 0;
-    this.abortControllers = new Set();
+    this.abortControllers = new Map();
     this.lastError = null;
     this.modelStatus = {
       current: MODEL_HIERARCHY[0].label,
@@ -334,7 +334,7 @@ class ApiClient {
   }
 
   async generateStream(prompt, onChunk, options = {}) {
-    const { imageData = null, requireImages = false } = options;
+    const { imageData = null, requireImages = false, abortTag = 'default' } = options;
 
     this.lastError = null;
     let emitted = false;
@@ -351,7 +351,7 @@ class ApiClient {
       let attempt = 0;
       while (attempt <= MAX_RETRIES) {
         const controller = new AbortController();
-        this.abortControllers.add(controller);
+        this.registerController(controller, abortTag);
         const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
         try {
@@ -370,12 +370,12 @@ class ApiClient {
           }
 
           clearTimeout(timeoutId);
-          this.abortControllers.delete(controller);
+          this.unregisterController(controller, abortTag);
           this.updateModelStatus({ quotaExhausted: false, rateLimitedUntil: null, lastFailure: null });
           return true;
         } catch (error) {
           clearTimeout(timeoutId);
-          this.abortControllers.delete(controller);
+          this.unregisterController(controller, abortTag);
           const appError = handleApiError(error, model.name);
           this.recordError(appError);
 
@@ -448,8 +448,9 @@ class ApiClient {
     return resizeImage(dataUrl, 1280, 1280, 0.8);
   }
 
-  async generateWithFallback(prompt, imageData = null, schema = null, requireImages = false) {
+  async generateWithFallback(prompt, imageData = null, schema = null, requireImages = false, options = {}) {
     this.lastError = null;
+    const { abortTag = 'default' } = options;
     const availableModels = MODEL_HIERARCHY
       .map((model, index) => ({ model, index }))
       .filter(({ model }) => !requireImages || model.supportsImages);
@@ -462,7 +463,7 @@ class ApiClient {
       let attempt = 0;
       while (attempt <= MAX_RETRIES) {
         const controller = new AbortController();
-        this.abortControllers.add(controller);
+        this.registerController(controller, abortTag);
         const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
         try {
@@ -477,7 +478,7 @@ class ApiClient {
           }
 
           clearTimeout(timeoutId);
-          this.abortControllers.delete(controller);
+          this.unregisterController(controller, abortTag);
           this.updateModelStatus({ quotaExhausted: false, rateLimitedUntil: null, lastFailure: null });
 
           if (schema) {
@@ -486,7 +487,7 @@ class ApiClient {
           return result;
         } catch (error) {
           clearTimeout(timeoutId);
-          this.abortControllers.delete(controller);
+          this.unregisterController(controller, abortTag);
           const appError = handleApiError(error, model.name);
           this.recordError(appError);
 
@@ -572,9 +573,37 @@ IMPORTANT: Your previous response was not valid JSON. Return ONLY valid JSON mat
     }
   }
 
-  abort() {
-    for (const controller of this.abortControllers) {
-      controller.abort();
+  registerController(controller, tag = 'default') {
+    const key = tag || 'default';
+    if (!this.abortControllers.has(key)) {
+      this.abortControllers.set(key, new Set());
+    }
+    this.abortControllers.get(key).add(controller);
+  }
+
+  unregisterController(controller, tag = 'default') {
+    const key = tag || 'default';
+    const bucket = this.abortControllers.get(key);
+    if (!bucket) return;
+    bucket.delete(controller);
+    if (bucket.size === 0) this.abortControllers.delete(key);
+  }
+
+  abort(tag = null) {
+    if (tag) {
+      const bucket = this.abortControllers.get(tag);
+      if (!bucket) return;
+      for (const controller of bucket) {
+        controller.abort();
+      }
+      this.abortControllers.delete(tag);
+      return;
+    }
+
+    for (const bucket of this.abortControllers.values()) {
+      for (const controller of bucket) {
+        controller.abort();
+      }
     }
     this.abortControllers.clear();
   }

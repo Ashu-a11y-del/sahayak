@@ -34,6 +34,16 @@ tasks — with a human approving every single action.
   CSS selector for each.
 - **Find It For Me** — describe what you are looking for and the matching element is highlighted.
 - **Agent loop** — the agent proposes a strict JSON action, you approve, skip or stop it.
+- **Action executor** — click, type, select and scroll, with the element re-checked against the DOM
+  before anything happens.
+- **Approval gates** — every step waits for a decision, sensitive fields are hidden from the model,
+  blocked pages are refused, and consequential buttons are flagged for extra confirmation.
+- **Dry run, step limit and kill switch** — rehearse a task, cap it at a number of steps, or stop it
+  at any time.
+- **Progress that survives** — the run is saved after every step and restored when the browser
+  suspends the background worker, so you can approve the next action after a reload.
+- **Action log** — every step with its proposal, decision, result and the page state it produced.
+- **Practice tasks** — three sample pages in `tests/fixtures/` to rehearse multi-step flows.
 
 ---
 

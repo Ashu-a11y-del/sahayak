@@ -33,8 +33,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Free-tier resilience: Flash-Lite → Flash → Groq fallback, backoff, quota detection.
 - Model status indicator, toasts and inline retry in the side panel.
 
-### Phase 3 — Week 3: The Hands (in progress)
+### Phase 3 — Week 3: The Hands
 - Element scanner with stable, uniqueness-checked selectors and numbered badges.
 - Shared element classifier with sensitive field detection.
 - "Find It For Me" flow with highlight-only results.
 - Strict JSON action proposals, agent state machine, approve / skip / stop controls and dry-run mode.
+- Action executor content script for click, type, select and scroll, with selector
+  re-verification and a sensitive-field guard at execution time.
+- Page state captured after every step and written to the action log.
+- Progress persisted to `chrome.storage.session` after every step and restored when the
+  background worker is suspended or the side panel reconnects.
+- Configurable max step limit, kill switch that aborts the in-flight model request, and a
+  dedicated action log component.
+- Safety guard integration: blocked pages are refused before the agent starts, sensitive
+  fields are hidden from the model and re-checked before every execution.
+- Three practice tasks with fixtures (`tests/fixtures/`) and prompt templates
+  (`src/shared/prompts/practice-tasks.js`).

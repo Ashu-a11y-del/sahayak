@@ -83,6 +83,22 @@ export class SafetyGuard {
     });
   }
 
+  isSensitiveElement(element) {
+    if (!element) return false;
+    if (element.isSensitive) return true;
+    const descriptor = element.tagName ? descriptorFromElement(element) : descriptorFromRecord(element);
+    return detectSensitive(descriptor).sensitive;
+  }
+
+  createSafeActionMap(actionMap) {
+    if (!actionMap?.elements) return actionMap;
+
+    return {
+      ...actionMap,
+      elements: actionMap.elements.filter(element => !this.isSensitiveElement(element))
+    };
+  }
+
   validateActionProposal(proposal, actionMap) {
     if (proposal.action === 'done') return { valid: true };
 

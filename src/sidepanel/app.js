@@ -27,9 +27,9 @@ class SahayakApp {
     this.setupTabs();
     this.setupLanguageToggle();
     this.setupStopButton();
-    this.loadComponents();
+    await this.loadComponents();
     this.setupMessageListener();
-    this.checkAgentState();
+    await this.checkAgentState();
     this.loadModelStatus();
     this.restoreChat();
   }
@@ -137,17 +137,28 @@ class SahayakApp {
     document.getElementById('stopAgentBtn').style.display = 'none';
   }
 
+  updateStopButton(status) {
+    const running = ['scanning', 'reasoning', 'awaiting_approval', 'executing'].includes(status);
+    if (running) {
+      this.showStopButton();
+    } else {
+      this.hideStopButton();
+    }
+  }
+
   loadComponents() {
-    this.loadSummarizeView();
-    this.loadChatInterface();
-    this.loadScreenshotCapture();
-    this.loadAgentControls();
-    this.loadSkillsManager();
-    this.loadSettingsPanel();
+    return Promise.all([
+      this.loadSummarizeView(),
+      this.loadChatInterface(),
+      this.loadScreenshotCapture(),
+      this.loadAgentControls(),
+      this.loadSkillsManager(),
+      this.loadSettingsPanel()
+    ]);
   }
 
   loadSummarizeView() {
-    import('./components/SummaryView.js').then(module => {
+    return import('./components/SummaryView.js').then(module => {
       this.summarizeView = new module.SummaryView({
         container: document.getElementById('summarizeView'),
         language: this.language,
@@ -158,7 +169,7 @@ class SahayakApp {
   }
 
   loadChatInterface() {
-    import('./components/ChatInterface.js').then(module => {
+    return import('./components/ChatInterface.js').then(module => {
       this.chatInterface = new module.ChatInterface({
         container: document.getElementById('chatInterface'),
         language: this.language,
@@ -168,7 +179,7 @@ class SahayakApp {
   }
 
   loadScreenshotCapture() {
-    import('./components/ScreenshotCapture.js').then(module => {
+    return import('./components/ScreenshotCapture.js').then(module => {
       this.screenshotCapture = new module.ScreenshotCapture({
         container: document.getElementById('screenshotCapture'),
         language: this.language,
@@ -179,7 +190,7 @@ class SahayakApp {
   }
 
   loadAgentControls() {
-    import('./components/AgentControls.js').then(module => {
+    return import('./components/AgentControls.js').then(module => {
       this.agentControls = new module.AgentControls({
         container: document.getElementById('agentControls'),
         language: this.language,
@@ -188,13 +199,33 @@ class SahayakApp {
         onSkip: () => this.skipAgentAction(),
         onStop: () => this.stopAgent(),
         onDryRunToggle: (enabled) => this.toggleDryRun(enabled),
-        onFindElement: (query) => this.findElement(query)
+        onFindElement: (query) => this.findElement(query),
+        onClearLog: () => this.clearActionLogs(),
+        maxSteps: this.settings?.maxAgentSteps || 20
       });
+      this.loadActionLogs();
     });
   }
 
+  async loadActionLogs() {
+    try {
+      const response = await chrome.runtime.sendMessage({ type: MessageType.GET_ACTION_LOGS });
+      if (response?.logs) {
+        this.actionLogs = response.logs;
+        this.agentControls?.setLogEntries(response.logs);
+      }
+    } catch {
+      // logs stay empty when storage is unavailable
+    }
+  }
+
+  async clearActionLogs() {
+    await chrome.runtime.sendMessage({ type: MessageType.CLEAR_ACTION_LOGS });
+    this.actionLogs = [];
+  }
+
   loadSkillsManager() {
-    import('./components/SkillsManager.js').then(module => {
+    return import('./components/SkillsManager.js').then(module => {
       this.skillsManager = new module.SkillsManager({
         container: document.getElementById('skillsManager'),
         language: this.language,
@@ -205,7 +236,7 @@ class SahayakApp {
   }
 
   loadSettingsPanel() {
-    import('./components/SettingsPanel.js').then(module => {
+    return import('./components/SettingsPanel.js').then(module => {
       this.settingsPanel = new module.SettingsPanel({
         container: document.getElementById('settingsPanel'),
         language: this.language,
@@ -245,7 +276,7 @@ class SahayakApp {
         showToast(message.error, 'error');
         break;
       case MessageType.ACTION_PROPOSAL:
-        this.agentControls?.showProposal(message.proposal);
+        this.agentControls?.setState('awaiting_approval', message.proposal);
         this.showStopButton();
         break;
       case MessageType.STEP_COMPLETE:
@@ -307,6 +338,8 @@ class SahayakApp {
         break;
       case MessageType.AGENT_STATUS:
         this.agentControls?.setState(message.status);
+        if (message.maxSteps) this.agentControls?.setMaxSteps(message.maxSteps);
+        this.updateStopButton(message.status);
         break;
       case MessageType.ERROR:
         showToast(message.message, 'error');
@@ -361,12 +394,16 @@ class SahayakApp {
   }
 
   async checkAgentState() {
-    const state = await chrome.runtime.sendMessage({ type: 'GET_AGENT_STATE' });
+    const state = await chrome.runtime.sendMessage({ type: MessageType.GET_AGENT_STATE });
     if (state && state.status && state.status !== 'idle') {
       this.agentState = state;
-      this.showStopButton();
+      this.updateStopButton(state.status);
+      if (state.dryRun && this.agentControls) {
+        this.agentControls.dryRun = true;
+      }
+      if (state.maxSteps) this.agentControls?.setMaxSteps(state.maxSteps);
       if (state.status === 'awaiting_approval' && state.pendingProposal) {
-        this.agentControls?.showProposal(state.pendingProposal);
+        this.agentControls?.showProposal({ ...state.pendingProposal, step: (state.stepCount || 0) + 1 });
       }
       this.agentControls?.setState(state.status);
     }
@@ -513,7 +550,7 @@ class SahayakApp {
   }
 
   async toggleDryRun(enabled) {
-    await chrome.runtime.sendMessage({ type: 'TOGGLE_DRY_RUN', enabled });
+    await chrome.runtime.sendMessage({ type: MessageType.TOGGLE_DRY_RUN, enabled });
   }
 
   async loadSkills() {

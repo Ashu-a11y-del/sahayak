@@ -40,6 +40,7 @@ async function initialize() {
   await contextMenuManager.initialize();
   contextMenuManager.setupListener(handleMessage);
   setupSidePanelTriggers();
+  await agentController.ensureRestored();
 }
 
 function setupSidePanelTriggers() {
@@ -182,7 +183,11 @@ async function handleMessage(message, sender, sendResponse) {
       }
 
       case MessageType.START_AGENT_TASK: {
-        await agentController.startTask({ id: crypto.randomUUID(), instruction: message.instruction }, tabId);
+        try {
+          await agentController.startTask({ id: crypto.randomUUID(), instruction: message.instruction }, tabId);
+        } catch (error) {
+          sendToPanel({ type: MessageType.AGENT_ERROR, error: error.message });
+        }
         respond({ success: true });
         break;
       }
@@ -262,6 +267,7 @@ async function handleMessage(message, sender, sendResponse) {
       }
 
       case MessageType.GET_AGENT_STATE: {
+        await agentController.ensureRestored();
         const state = agentController.getState();
         respond(state);
         break;
@@ -840,6 +846,9 @@ async function captureVisibleTab(tabId) {
 chrome.runtime.onMessage.addListener(handleMessage);
 chrome.runtime.onInstalled.addListener(() => {
   initialize();
+});
+chrome.runtime.onStartup?.addListener(() => {
+  agentController.ensureRestored();
 });
 
 initialize();

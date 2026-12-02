@@ -204,55 +204,6 @@ function scanElements() {
   };
 }
 
-async function executeAction(action) {
-  const element = currentActionMap?.elements.find(e => e.id === action.targetId);
-  if (!element) {
-    return { success: false, error: `Element ${action.targetId} not found` };
-  }
-
-  const el = document.querySelector(element.selector);
-  if (!el) {
-    return { success: false, error: 'Element no longer in DOM' };
-  }
-
-  try {
-    switch (action.action) {
-      case 'click':
-        el.click();
-        break;
-      case 'type':
-        if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.contentEditable === 'true') {
-          el.focus();
-          if (el.contentEditable === 'true') {
-            el.textContent = action.value;
-          } else {
-            el.value = action.value;
-          }
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-          el.dispatchEvent(new Event('change', { bubbles: true }));
-        }
-        break;
-      case 'select':
-        if (el.tagName === 'SELECT') {
-          el.value = action.value;
-          el.dispatchEvent(new Event('change', { bubbles: true }));
-        }
-        break;
-      case 'scroll':
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        break;
-      case 'done':
-        break;
-    }
-
-    await new Promise(r => setTimeout(r, 500));
-
-    return { success: true };
-  } catch (error) {
-    return { success: false, error: error.message };
-  }
-}
-
 function fillForm(fieldMap) {
   const results = {};
   for (const [selector, value] of Object.entries(fieldMap)) {
@@ -284,14 +235,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       overlay.show(currentActionMap);
       sendResponse(currentActionMap);
       break;
-    }
-
-    case MessageType.EXECUTE_ACTION: {
-      (async () => {
-        const result = await executeAction(message.action);
-        sendResponse(result);
-      })();
-      return true;
     }
 
     case MessageType.HIGHLIGHT_ELEMENT: {

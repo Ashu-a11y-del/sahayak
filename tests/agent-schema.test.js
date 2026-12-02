@@ -109,3 +109,27 @@ describe('safetyGuard.isFieldSensitive', () => {
     expect(safetyGuard.isFieldSensitive({ tag: 'input', type: 'text', name: 'email' })).toBe(false);
   });
 });
+
+describe('safetyGuard.createSafeActionMap', () => {
+  it('removes sensitive elements before the model sees them', () => {
+    const safeMap = safetyGuard.createSafeActionMap(actionMap);
+
+    expect(safeMap.elements).toHaveLength(2);
+    expect(safeMap.elements.map(element => element.id)).toEqual([1, 2]);
+  });
+
+  it('keeps the rest of the map intact', () => {
+    const safeMap = safetyGuard.createSafeActionMap({ ...actionMap, pageTitle: 'Apply' });
+    expect(safeMap.pageTitle).toBe('Apply');
+  });
+
+  it('returns the map unchanged when there is nothing to hide', () => {
+    const safeMap = safetyGuard.createSafeActionMap(null);
+    expect(safeMap).toBeNull();
+  });
+
+  it('detects a sensitive element even when the flag is missing', () => {
+    expect(safetyGuard.isSensitiveElement({ tag: 'input', type: 'password' })).toBe(true);
+    expect(safetyGuard.isSensitiveElement({ tag: 'input', type: 'text', name: 'fullName' })).toBe(false);
+  });
+});

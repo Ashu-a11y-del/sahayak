@@ -1,7 +1,8 @@
 import { escapeHtml } from '../utils/escape.js';
+import { ActionLog } from './ActionLog.js';
 
 export class AgentControls {
-  constructor({ container, language, onStartTask, onApprove, onSkip, onStop, onDryRunToggle, onFindElement }) {
+  constructor({ container, language, onStartTask, onApprove, onSkip, onStop, onDryRunToggle, onFindElement, onClearLog, maxSteps }) {
     this.container = container;
     this.language = language;
     this.onStartTask = onStartTask;
@@ -10,6 +11,8 @@ export class AgentControls {
     this.onStop = onStop;
     this.onDryRunToggle = onDryRunToggle;
     this.onFindElement = onFindElement;
+    this.onClearLog = onClearLog;
+    this.maxSteps = maxSteps || 20;
     this.state = 'idle';
     this.dryRun = false;
     this.logEntries = [];
@@ -27,10 +30,13 @@ export class AgentControls {
       <div class="agent-controls">
         <div class="agent-header">
           <h3 class="card-title">Browser Agent</h3>
-          <label class="dry-run-toggle">
-            <input type="checkbox" id="dryRunToggle" ${this.dryRun ? 'checked' : ''}>
-            <span>Dry Run</span>
-          </label>
+          <div class="agent-header-right">
+            <span id="maxStepsLabel" class="text-sm text-muted">Max ${this.maxSteps} steps</span>
+            <label class="dry-run-toggle">
+              <input type="checkbox" id="dryRunToggle" ${this.dryRun ? 'checked' : ''}>
+              <span>Dry Run</span>
+            </label>
+          </div>
         </div>
         
         <div id="findItArea" class="agent-section">
@@ -79,10 +85,18 @@ export class AgentControls {
             <h4 class="card-title">Action Log</h4>
             <button id="clearLogBtn" class="btn btn-ghost btn-sm">Clear</button>
           </div>
-          <div id="logEntries" class="log-entries"></div>
+          <div id="actionLogContainer" class="log-entries"></div>
         </div>
       </div>
     `;
+
+    this.actionLog = new ActionLog({
+      container: this.container.querySelector('#actionLogContainer'),
+      onClear: () => {
+        if (this.onClearLog) this.onClearLog();
+      }
+    });
+    this.actionLog.setEntries(this.logEntries);
 
     this.setupEventListeners();
     this.updateUI();
@@ -125,7 +139,7 @@ export class AgentControls {
 
     clearLogBtn.addEventListener('click', () => {
       this.logEntries = [];
-      this.renderLog();
+      this.actionLog.clear();
     });
   }
 
@@ -264,58 +278,29 @@ export class AgentControls {
       </div>
     `;
 
-    stepCounter.textContent = `Step ${this.logEntries.length + 1}`;
+    stepCounter.textContent = `Step ${proposal.step || this.logEntries.length + 1} of ${this.maxSteps}`;
   }
 
   addLogEntry(entry) {
+    if (!entry) return;
     this.logEntries.unshift(entry);
-    this.renderLog();
+    this.actionLog.setEntries(this.logEntries);
+  }
+
+  setLogEntries(entries) {
+    this.logEntries = Array.isArray(entries) ? [...entries] : [];
+    this.actionLog.setEntries(this.logEntries);
+  }
+
+  setMaxSteps(maxSteps) {
+    if (!maxSteps) return;
+    this.maxSteps = maxSteps;
+    const counter = this.container.querySelector('#maxStepsLabel');
+    if (counter) counter.textContent = `Max ${maxSteps} steps`;
   }
 
   renderLog() {
-    const logEl = this.container.querySelector('#logEntries');
-    
-    if (this.logEntries.length === 0) {
-      logEl.innerHTML = '<div class="empty-state" style="padding: 20px;"><p>No actions yet</p></div>';
-      return;
-    }
-
-    const actionLabels = {
-      click: 'Click',
-      type: 'Type',
-      select: 'Select',
-      scroll: 'Scroll',
-      done: 'Done'
-    };
-
-    const decisionLabels = {
-      approve: 'Approved',
-      skip: 'Skipped',
-      stop: 'Stopped'
-    };
-
-    const decisionBadges = {
-      approve: 'badge-success',
-      skip: 'badge-warning',
-      stop: 'badge-danger'
-    };
-
-    logEl.innerHTML = this.logEntries.map(entry => `
-      <div class="log-entry">
-        <div class="log-entry-header">
-          <span class="badge ${decisionBadges[entry.decision] || 'badge-info'}">${decisionLabels[entry.decision] || entry.decision}</span>
-          <span class="log-step">Step ${entry.step}</span>
-          <span class="log-time">${new Date(entry.timestamp).toLocaleTimeString()}</span>
-        </div>
-        <div class="log-proposal">
-          <span class="log-action">${actionLabels[entry.proposal.action] || entry.proposal.action}</span>
-          ${entry.proposal.targetId !== undefined ? `<span class="log-target">#${entry.proposal.targetId}</span>` : ''}
-          ${entry.proposal.value ? `<span class="log-value">${this.escapeHtml(entry.proposal.value)}</span>` : ''}
-        </div>
-        <div class="log-reason">${this.escapeHtml(entry.proposal.reason)}</div>
-        ${entry.error ? `<div class="log-error">Error: ${this.escapeHtml(entry.error)}</div>` : ''}
-      </div>
-    `).join('');
+    if (this.actionLog) this.actionLog.setEntries(this.logEntries);
   }
 
   showStatus(type, message) {

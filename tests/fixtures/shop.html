@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Practice Shop - Sahayak</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 32px; background: #f8fafc; color: #0f172a; }
+    main { max-width: 760px; margin: 0 auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 24px; }
+    h1 { font-size: 20px; margin-top: 0; }
+    .filters { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 16px; }
+    .filters label { font-size: 12px; color: #475569; }
+    select { padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; }
+    .product { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 8px; }
+    .product-name { font-weight: 600; flex: 1; }
+    .product-price { color: #475569; font-size: 13px; }
+    button { padding: 6px 12px; border-radius: 6px; border: 1px solid #2563eb; background: #2563eb; color: #fff; font-size: 13px; cursor: pointer; }
+    button.secondary { background: #fff; color: #2563eb; }
+    #cartSummary { margin-top: 16px; padding: 12px; border-radius: 8px; background: #eff6ff; border: 1px solid #bfdbfe; font-size: 14px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Practice Shop</h1>
+    <p class="hint">Practice task 2 - filter the catalogue, then add one item to the cart.</p>
+
+    <div class="filters">
+      <div>
+        <label for="categoryFilter">Category</label>
+        <select id="categoryFilter" name="categoryFilter">
+          <option value="all">All categories</option>
+          <option value="audio">Audio</option>
+          <option value="laptops">Laptops</option>
+          <option value="accessories">Accessories</option>
+        </select>
+      </div>
+      <div>
+        <label for="priceFilter">Max price</label>
+        <select id="priceFilter" name="priceFilter">
+          <option value="all">Any price</option>
+          <option value="50">Under 50</option>
+          <option value="500">Under 500</option>
+          <option value="1000">Under 1000</option>
+        </select>
+      </div>
+      <div>
+        <label for="sortOrder">Sort by</label>
+        <select id="sortOrder" name="sortOrder">
+          <option value="featured">Featured</option>
+          <option value="price-asc">Price: low to high</option>
+          <option value="price-desc">Price: high to low</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="productList">
+      <div class="product" data-category="audio" data-price="49">
+        <span class="product-name">Wireless Earbuds</span>
+        <span class="product-price">49</span>
+        <button type="button" class="add-to-cart" data-product="Wireless Earbuds" data-price="49">Add to cart</button>
+      </div>
+      <div class="product" data-category="audio" data-price="129">
+        <span class="product-name">Studio Headphones</span>
+        <span class="product-price">129</span>
+        <button type="button" class="add-to-cart" data-product="Studio Headphones" data-price="129">Add to cart</button>
+      </div>
+      <div class="product" data-category="laptops" data-price="899">
+        <span class="product-name">Developer Laptop 14</span>
+        <span class="product-price">899</span>
+        <button type="button" class="add-to-cart" data-product="Developer Laptop 14" data-price="899">Add to cart</button>
+      </div>
+      <div class="product" data-category="laptops" data-price="1299">
+        <span class="product-name">Developer Laptop 16</span>
+        <span class="product-price">1299</span>
+        <button type="button" class="add-to-cart" data-product="Developer Laptop 16" data-price="1299">Add to cart</button>
+      </div>
+      <div class="product" data-category="accessories" data-price="19">
+        <span class="product-name">Mechanical Keyboard</span>
+        <span class="product-price">19</span>
+        <button type="button" class="add-to-cart" data-product="Mechanical Keyboard" data-price="19">Add to cart</button>
+      </div>
+      <div class="product" data-category="accessories" data-price="39">
+        <span class="product-name">USB-C Hub</span>
+        <span class="product-price">39</span>
+        <button type="button" class="add-to-cart" data-product="USB-C Hub" data-price="39">Add to cart</button>
+      </div>
+    </div>
+
+    <div id="cartSummary" class="hidden">
+      <strong>Cart</strong>
+      <ul id="cartItems"></ul>
+      <div>Total: <span id="cartTotal">0</span></div>
+      <button type="button" id="checkoutButton" class="secondary">Checkout</button>
+    </div>
+  </main>
+
+  <script>
+    const cart = [];
+
+    document.getElementById('categoryFilter').addEventListener('change', applyFilters);
+    document.getElementById('priceFilter').addEventListener('change', applyFilters);
+    document.getElementById('sortOrder').addEventListener('change', applyFilters);
+
+    document.querySelectorAll('.add-to-cart').forEach(button => {
+      button.addEventListener('click', () => {
+        cart.push({ name: button.dataset.product, price: Number(button.dataset.price) });
+        renderCart();
+      });
+    });
+
+    document.getElementById('checkoutButton').addEventListener('click', () => {
+      document.getElementById('cartSummary').insertAdjacentHTML(
+        'beforeend',
+        '<p id="checkoutMessage">Order placed for ' + cart.length + ' item(s).</p>'
+      );
+    });
+
+    function applyFilters() {
+      const category = document.getElementById('categoryFilter').value;
+      const maxPrice = document.getElementById('priceFilter').value;
+      const sort = document.getElementById('sortOrder').value;
+      const list = document.getElementById('productList');
+      const products = Array.from(list.querySelectorAll('.product'));
+
+      products.forEach(product => {
+        const matchesCategory = category === 'all' || product.dataset.category === category;
+        const matchesPrice = maxPrice === 'all' || Number(product.dataset.price) < Number(maxPrice);
+        product.classList.toggle('hidden', !(matchesCategory && matchesPrice));
+      });
+
+      const visible = products.filter(product => !product.classList.contains('hidden'));
+      if (sort === 'price-asc') visible.sort((a, b) => Number(a.dataset.price) - Number(b.dataset.price));
+      if (sort === 'price-desc') visible.sort((a, b) => Number(b.dataset.price) - Number(a.dataset.price));
+      visible.forEach(product => list.appendChild(product));
+    }
+
+    function renderCart() {
+      document.getElementById('cartSummary').classList.remove('hidden');
+      document.getElementById('cartItems').innerHTML = cart
+        .map(item => '<li>' + item.name + ' - ' + item.price + '</li>')
+        .join('');
+      document.getElementById('cartTotal').textContent = cart.reduce((sum, item) => sum + item.price, 0);
+    }
+  </script>
+</body>
+</html>

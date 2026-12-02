@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Event Signup - Step 2 - Sahayak</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 32px; background: #f8fafc; color: #0f172a; }
+    main { max-width: 560px; margin: 0 auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 24px; }
+    h1 { font-size: 20px; margin-top: 0; }
+    label { display: block; font-size: 13px; margin: 10px 0 4px; }
+    input, select, textarea { width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; box-sizing: border-box; }
+    button { padding: 8px 16px; border-radius: 6px; border: 1px solid #2563eb; background: #2563eb; color: #fff; font-size: 14px; cursor: pointer; }
+    button.secondary { background: #fff; color: #2563eb; }
+    .hint { font-size: 12px; color: #64748b; }
+    #summary { padding: 12px; border-radius: 8px; background: #f1f5f9; font-size: 13px; margin-bottom: 16px; }
+    #confirmation { margin-top: 16px; padding: 12px; border-radius: 8px; background: #ecfdf5; border: 1px solid #a7f3d0; font-size: 14px; display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Developer Summit Signup - Step 2</h1>
+    <p class="hint">Practice task 3 - collect the remaining details and finish the registration.</p>
+
+    <div id="summary">Details from step 1 will appear here.</div>
+
+    <form id="pageBForm">
+      <label for="sessionType">Session type</label>
+      <select id="sessionType" name="sessionType">
+        <option value="">Select a session type</option>
+        <option value="workshop">Workshop</option>
+        <option value="talk">Talk</option>
+        <option value="lightning">Lightning talk</option>
+      </select>
+
+      <label for="tShirtSize">T-shirt size</label>
+      <select id="tShirtSize" name="tShirtSize">
+        <option value="">Select a size</option>
+        <option value="S">S</option>
+        <option value="M">M</option>
+        <option value="L">L</option>
+        <option value="XL">XL</option>
+      </select>
+
+      <label for="accessibility">Accessibility needs</label>
+      <textarea id="accessibility" name="accessibility" rows="2" placeholder="Anything we should prepare?"></textarea>
+
+      <p class="actions">
+        <a href="page-a.html"><button type="button" class="secondary">Back to step 1</button></a>
+        <button type="submit" id="finishRegistration">Finish registration</button>
+      </p>
+    </form>
+
+    <div id="confirmation">You are registered. See you at the summit!</div>
+  </main>
+
+  <script>
+    try {
+      const saved = JSON.parse(sessionStorage.getItem('summitSignup') || '{}');
+      if (saved.attendeeName || saved.attendeeEmail) {
+        document.getElementById('summary').textContent =
+          'Signed up as ' + (saved.attendeeName || 'unknown') + ' (' + (saved.attendeeEmail || 'no email') + '), track: ' + (saved.track || 'not chosen') + '.';
+      }
+    } catch (error) {
+      document.getElementById('summary').textContent = 'Step 1 details are not available.';
+    }
+
+    document.getElementById('pageBForm').addEventListener('submit', event => {
+      event.preventDefault();
+      document.getElementById('confirmation').style.display = 'block';
+    });
+  </script>
+</body>
+</html>

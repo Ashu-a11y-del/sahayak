@@ -699,6 +699,12 @@ body {
   margin-bottom: 16px;
 }
 
+.agent-header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .dry-run-toggle {
   display: flex;
   align-items: center;
@@ -848,6 +854,18 @@ body {
   font-size: 12px;
   color: var(--danger);
   margin-top: 4px;
+}
+
+.log-result {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.log-page-state {
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-top: 2px;
 }
 
 /* Skills */

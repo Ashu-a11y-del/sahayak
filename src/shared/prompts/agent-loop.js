@@ -38,6 +38,21 @@ export function formatActionMapForPrompt(actionMap, limit = MAX_ELEMENTS_IN_PROM
     : `${output}${footer}`;
 }
 
+export function formatPageStateForPrompt(pageState) {
+  if (!pageState) return '';
+
+  const title = String(pageState.title || '').slice(0, 60);
+  const count = Number(pageState.interactiveCount) || 0;
+  const sample = String(pageState.textSample || '').slice(0, 80);
+
+  const parts = [];
+  if (title) parts.push(`page "${title}"`);
+  if (count) parts.push(`${count} interactive elements`);
+  if (sample) parts.push(`visible text: "${sample}"`);
+
+  return parts.length ? ` -> ${parts.join(', ')}` : '';
+}
+
 export function formatHistoryForPrompt(history) {
   if (!history?.length) return 'None';
 
@@ -47,7 +62,8 @@ export function formatHistoryForPrompt(history) {
       const target = proposal.targetId !== undefined && proposal.targetId !== null ? ` #${proposal.targetId}` : '';
       const value = proposal.value ? ` value="${String(proposal.value).slice(0, 60)}"` : '';
       const outcome = entry.error ? ` -> failed: ${entry.error}` : entry.decision ? ` -> ${entry.decision}` : '';
-      return `${index + 1}. ${proposal.action}${target}${value} (${proposal.reason || 'no reason'})${outcome}`;
+      const page = formatPageStateForPrompt(entry.result?.pageState);
+      return `${index + 1}. ${proposal.action}${target}${value} (${proposal.reason || 'no reason'})${outcome}${page}`;
     })
     .join('\n');
 }

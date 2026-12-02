@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Internship Application - Sahayak Practice</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 32px; background: #f8fafc; color: #0f172a; }
+    main { max-width: 640px; margin: 0 auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 24px; }
+    h1 { font-size: 20px; margin-top: 0; }
+    fieldset { border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 16px; }
+    legend { font-weight: 600; font-size: 13px; }
+    label { display: block; font-size: 13px; margin: 10px 0 4px; }
+    input, select, textarea { width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; box-sizing: border-box; }
+    button { padding: 8px 16px; border-radius: 6px; border: 1px solid #2563eb; background: #2563eb; color: #fff; font-size: 14px; cursor: pointer; }
+    button.secondary { background: #fff; color: #2563eb; }
+    .step { display: none; }
+    .step.active { display: block; }
+    .actions { display: flex; gap: 8px; margin-top: 16px; }
+    .hint { font-size: 12px; color: #64748b; }
+    #result { margin-top: 16px; padding: 12px; border-radius: 8px; background: #ecfdf5; border: 1px solid #a7f3d0; font-size: 14px; display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Internship Application</h1>
+    <p class="hint">Practice task 1 - three steps, every step needs approval before it runs.</p>
+
+    <form id="internshipForm">
+      <section class="step active" id="step1">
+        <fieldset>
+          <legend>Step 1 of 3 - About you</legend>
+          <label for="fullName">Full name</label>
+          <input type="text" id="fullName" name="fullName" placeholder="Your full name" autocomplete="name">
+
+          <label for="email">Email address</label>
+          <input type="email" id="email" name="email" placeholder="you@example.com" autocomplete="email">
+
+          <label for="college">College</label>
+          <input type="text" id="college" name="college" placeholder="Your college or university">
+
+          <label for="graduationYear">Graduation year</label>
+          <input type="number" id="graduationYear" name="graduationYear" placeholder="2027" min="2020" max="2035">
+        </fieldset>
+        <div class="actions">
+          <button type="button" id="toStep2" data-next="2">Next: Role details</button>
+        </div>
+      </section>
+
+      <section class="step" id="step2">
+        <fieldset>
+          <legend>Step 2 of 3 - Role details</legend>
+          <label for="internshipType">Internship type</label>
+          <select id="internshipType" name="internshipType">
+            <option value="">Select an internship type</option>
+            <option value="frontend">Frontend engineering</option>
+            <option value="backend">Backend engineering</option>
+            <option value="fullstack">Full stack engineering</option>
+            <option value="design">Product design</option>
+          </select>
+
+          <label for="duration">Duration</label>
+          <select id="duration" name="duration">
+            <option value="">Select a duration</option>
+            <option value="3-months">3 months</option>
+            <option value="6-months">6 months</option>
+            <option value="12-months">12 months</option>
+          </select>
+
+          <label for="skills">Skills</label>
+          <textarea id="skills" name="skills" rows="2" placeholder="JavaScript, React, Python"></textarea>
+
+          <label for="remoteOk">Work mode</label>
+          <select id="remoteOk" name="remoteOk">
+            <option value="">Select a work mode</option>
+            <option value="remote">Remote</option>
+            <option value="hybrid">Hybrid</option>
+            <option value="onsite">On site</option>
+          </select>
+        </fieldset>
+        <div class="actions">
+          <button type="button" class="secondary" data-back="1">Back</button>
+          <button type="button" id="toStep3" data-next="3">Next: Review</button>
+        </div>
+      </section>
+
+      <section class="step" id="step3">
+        <fieldset>
+          <legend>Step 3 of 3 - Review and submit</legend>
+          <label for="coverNote">Cover note</label>
+          <textarea id="coverNote" name="coverNote" rows="3" placeholder="Why are you a good fit?"></textarea>
+
+          <label class="inline-label">
+            <input type="checkbox" id="consent" name="consent" style="width: auto; margin-right: 8px;">
+            I agree to the internship terms
+          </label>
+        </fieldset>
+        <div class="actions">
+          <button type="button" class="secondary" data-back="2">Back</button>
+          <button type="submit" id="submitApplication">Submit application</button>
+        </div>
+      </section>
+    </form>
+
+    <div id="result">Application submitted. Thank you!</div>
+  </main>
+
+  <script>
+    document.querySelectorAll('[data-next]').forEach(button => {
+      button.addEventListener('click', () => {
+        const next = button.dataset.next;
+        document.querySelectorAll('.step').forEach(step => step.classList.remove('active'));
+        document.getElementById('step' + next).classList.add('active');
+      });
+    });
+
+    document.querySelectorAll('[data-back]').forEach(button => {
+      button.addEventListener('click', () => {
+        const previous = button.dataset.back;
+        document.querySelectorAll('.step').forEach(step => step.classList.remove('active'));
+        document.getElementById('step' + previous).classList.add('active');
+      });
+    });
+
+    document.getElementById('internshipForm').addEventListener('submit', event => {
+      event.preventDefault();
+      document.getElementById('result').style.display = 'block';
+    });
+  </script>
+</body>
+</html>

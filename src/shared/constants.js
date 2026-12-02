@@ -49,6 +49,7 @@ export const TRANSLATION_LANGUAGES = [
 ];
 
 export const MAX_CHAT_HISTORY = 20;export const MAX_ACTION_LOGS = 100;
+export const MAX_AGENT_HISTORY = 50;
 export const MAX_PAGE_CONTEXT_CHARS = 15000;
 export const AGENT_STEP_TIMEOUT = 30000;
 export const API_REQUEST_TIMEOUT = 30000;
