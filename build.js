@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-import { copyFileSync, mkdirSync, existsSync, readdirSync, statSync } from 'fs';
+import { copyFileSync, mkdirSync, existsSync, readdirSync, statSync, readFileSync } from 'fs';
 import { join, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { createWriteStream } from 'fs';
@@ -11,6 +11,39 @@ const isZip = process.argv.includes('--zip');
 
 const srcDir = join(__dirname, 'src');
 const distDir = join(__dirname, 'dist');
+
+function loadEnv() {
+  const envPath = join(__dirname, '.env');
+  if (!existsSync(envPath)) return {};
+
+  const values = {};
+  for (const line of readFileSync(envPath, 'utf-8').split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+
+    const separator = trimmed.indexOf('=');
+    if (separator === -1) continue;
+
+    const key = trimmed.slice(0, separator).trim();
+    let value = trimmed.slice(separator + 1).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    values[key] = value;
+  }
+  return values;
+}
+
+const env = loadEnv();
+
+const define = {
+  'process.env.NODE_ENV': '"production"',
+  'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY || ''),
+  'process.env.GROQ_API_KEY': JSON.stringify(env.GROQ_API_KEY || '')
+};
 
 async function buildExtension() {
   if (!existsSync(distDir)) {
@@ -37,9 +70,7 @@ async function buildExtension() {
     format: 'esm',
     sourcemap: isWatch,
     external: ['chrome'],
-    define: {
-      'process.env.NODE_ENV': '"production"'
-    }
+    define
   });
 
   // Build sidepanel
@@ -51,14 +82,16 @@ async function buildExtension() {
     outfile: join(distDir, 'sidepanel/app.js'),
     format: 'esm',
     sourcemap: isWatch,
-    external: ['chrome']
+    external: ['chrome'],
+    define
   });
 
   // Build content scripts
   await build({
     entryPoints: [
       join(srcDir, 'content-scripts/page-reader.js'),
-      join(srcDir, 'content-scripts/element-scanner.js')
+      join(srcDir, 'content-scripts/element-scanner.js'),
+      join(srcDir, 'content-scripts/screenshot-helper.js')
     ],
     bundle: true,
     platform: 'node',
@@ -66,7 +99,19 @@ async function buildExtension() {
     outdir: join(distDir, 'content-scripts'),
     format: 'esm',
     sourcemap: isWatch,
-    external: ['chrome']
+    external: ['chrome'],
+    define
+  });
+
+  // Build standalone lib bundles (ESM-compatible)
+  await build({
+    entryPoints: [join(srcDir, 'lib/readability.js')],
+    bundle: true,
+    platform: 'browser',
+    target: 'es2022',
+    outfile: join(distDir, 'lib/readability.js'),
+    format: 'esm',
+    sourcemap: isWatch
   });
 
   // Copy sidepanel HTML and CSS
@@ -113,8 +158,7 @@ async function createZip() {
 }
 
 function getVersion() {
-  const fs = require('fs');
-  const pkg = JSON.parse(fs.readFileSync(join(__dirname, 'package.json'), 'utf-8'));
+  const pkg = JSON.parse(readFileSync(join(__dirname, 'package.json'), 'utf-8'));
   return pkg.version;
 }
 
