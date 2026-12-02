@@ -14,7 +14,7 @@
 ### Tasks
 | ID | Task | Deliverable |
 |----|------|-------------|
-| 0.1 | Create GitHub repo `sahayak` with main branch | Repo URL — **blocked**: the GitHub repository does not exist yet, `git push` returns `remote: Repository not found.` |
+| 0.1 | Create GitHub repo `sahayak` with main branch | Repo URL — done (`https://github.com/Ashu-a11y-del/sahayak`, branch `master`) |
 | 0.2 | Initialize folder structure per `architecture.md` | Directory tree — done |
 | 0.3 | Write `manifest.json` (MV3, sidePanel, permissions) | `manifest.json` — done |
 | 0.4 | Add `.gitignore` (exclude `node_modules`, `.env`, `dist`, API keys) | `.gitignore` — done |
@@ -84,7 +84,7 @@ Extension foundation + article/YouTube summarization + language toggle
 | 1.25 | Error boundaries + user-friendly messages | Toast system, inline errors with retry — done |
 | 1.26 | Keyboard shortcuts (optional) | `Ctrl+Shift+S` open side panel — done (`chrome.commands`) |
 | 1.27 | Manual test checklist (per problem statement) | All 7 Week 1 acceptance criteria — done (`week1-acceptance.md`) |
-| 1.28 | Tag `week1-complete` | Git tag — **blocked** until the GitHub repository exists |
+| 1.28 | Tag `week1-complete` | Git tag — done (pushed to origin) |
 
 ### Week 1 Deliverables
 - [x] Extension loads in Chrome
@@ -96,8 +96,7 @@ Extension foundation + article/YouTube summarization + language toggle
 - [x] English/Hinglish toggle works
 
 > Verification: automated coverage in `tests/` (162 passing). The manual Edge walkthrough for
-> task 1.27 is in `week1-acceptance.md`. Task 1.28 (git tag `week1-complete`) still needs to be
-> run once the GitHub repository exists.
+> task 1.27 is in `week1-acceptance.md`. Task 1.28 (`week1-complete` tag) is pushed to origin.
 
 ---
 
@@ -147,7 +146,7 @@ Page chat, right-click actions, screenshot Q&A, free-tier resilience
 |----|------|---------|
 | 2.21 | Manual test all 5 Week 2 criteria | Chat grounded, right-click actions, screenshot Q&A, no crashes — done (`week2-acceptance.md`) |
 | 2.22 | Load test: rapid requests → verify fallback | done (`tests/api-client.test.js` → "load behaviour", `tests/streaming.test.js`) |
-| 2.23 | Tag `week2-complete` | Git tag — **blocked** until the GitHub repository exists |
+| 2.23 | Tag `week2-complete` | Git tag — done (pushed to origin) |
 
 ### Week 2 Deliverables
 - [x] Page chat answers from page only
@@ -157,8 +156,7 @@ Page chat, right-click actions, screenshot Q&A, free-tier resilience
 - [x] Rate limits handled without crash
 
 > Verification: automated coverage in `tests/` (162 passing). The manual Edge walkthrough for
-> task 2.21 is in `week2-acceptance.md`. Task 2.23 (git tag `week2-complete`) still needs to be
-> run once the GitHub repository exists.
+> task 2.21 is in `week2-acceptance.md`. Task 2.23 (`week2-complete` tag) is pushed to origin.
 
 ---
 
