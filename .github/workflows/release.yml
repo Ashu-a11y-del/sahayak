@@ -31,7 +31,6 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - run: npm run zip
 
       - name: Resolve release tag
         id: tag
@@ -39,8 +38,9 @@ jobs:
 
       - name: Package extension
         run: |
+          rm -f "sahayak-${{ steps.tag.outputs.tag }}.zip"
           cd dist
-          zip -r ../sahayak-${{ steps.tag.outputs.tag }}.zip . -x '*.DS_Store'
+          zip -r "../sahayak-${{ steps.tag.outputs.tag }}.zip" . -x '*.DS_Store'
           cd ..
 
       - name: Upload release asset
