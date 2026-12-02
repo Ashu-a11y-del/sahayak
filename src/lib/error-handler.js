@@ -26,16 +26,24 @@ export const ErrorCodes = {
 };
 
 export function handleApiError(error, model) {
+  if (error instanceof AppError) {
+    return error;
+  }
   if (error.status === 429) {
     const retryAfter = error.headers?.get('Retry-After');
+    const isQuota = /quota|exceeded|insufficient|billing/i.test(error.message || '');
     return new AppError(
-      'Rate limit exceeded',
-      ErrorCodes.RATE_LIMITED,
+      isQuota ? 'Daily quota exceeded' : 'Rate limit exceeded',
+      isQuota ? ErrorCodes.QUOTA_EXCEEDED : ErrorCodes.RATE_LIMITED,
       429,
       { model, retryAfter: retryAfter ? parseInt(retryAfter) : undefined }
     );
   }
   if (error.status === 403 || error.status === 401) {
+    const isQuota = /quota|exceeded|insufficient/i.test(error.message || '');
+    if (isQuota) {
+      return new AppError('Daily quota exceeded', ErrorCodes.QUOTA_EXCEEDED, 403, { model });
+    }
     return new AppError(
       'Invalid or expired API key',
       ErrorCodes.API_KEY_INVALID,
@@ -43,6 +51,10 @@ export function handleApiError(error, model) {
     );
   }
   if (error.status === 400) {
+    const isQuota = /quota|exceeded|insufficient/i.test(error.message || '');
+    if (isQuota) {
+      return new AppError('Daily quota exceeded', ErrorCodes.QUOTA_EXCEEDED, 400, { model });
+    }
     return new AppError(
       'Invalid request to API',
       ErrorCodes.INVALID_RESPONSE,
@@ -96,7 +108,7 @@ export function createUserMessage(error) {
     case ErrorCodes.API_KEY_INVALID:
       return 'Your API key appears to be invalid. Please check and update it in Settings.';
     case ErrorCodes.API_KEY_MISSING:
-      return 'No API key configured. Please add your Gemini API key in Settings.';
+      return 'No API key configured for this model. Add one in Settings or switch models.';
     case ErrorCodes.RATE_LIMITED:
       const wait = error.details.retryAfter || 5;
       return `Rate limit reached. Please wait ${wait} seconds and try again.`;

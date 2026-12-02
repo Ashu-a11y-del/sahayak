@@ -1,4 +1,5 @@
-import { renderMarkdown } from '../utils/markdown-renderer.js';
+import { escapeHtml } from '../utils/escape.js';
+import { formatTimestamp, buildYouTubeChapterUrl } from '../utils/timestamp-parser.js';
 
 export class SummaryView {
   constructor({ container, language, onSummarizePage, onSummarizeYouTube }) {
@@ -90,8 +91,8 @@ export class SummaryView {
         <ul class="chapters-list">
           ${data.chapters.map(c => `
             <li>
-              <a href="${c.url}" target="_blank" rel="noopener">
-                <span class="chapter-time">${this.formatTime(c.timestamp)}</span>
+              <a href="${this.chapterUrl(c, data.videoId)}" target="_blank" rel="noopener">
+                <span class="chapter-time">${formatTimestamp(c.timestamp)}</span>
                 <span class="chapter-title">${this.escapeHtml(c.title)}</span>
               </a>
             </li>
@@ -131,17 +132,21 @@ export class SummaryView {
     `;
   }
 
-  formatTime(seconds) {
-    const mins = Math.floor(seconds / 60);
-    const secs = Math.floor(seconds % 60);
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
+  chapterUrl(chapter, videoId) {
+    const candidate = chapter?.url || (videoId ? buildYouTubeChapterUrl(videoId, chapter?.timestamp) : '');
+    if (!candidate) return '#';
+
+    const safe = String(candidate).startsWith('https://www.youtube.com/')
+      ? String(candidate)
+      : videoId
+        ? buildYouTubeChapterUrl(videoId, chapter?.timestamp)
+        : '#';
+
+    return escapeHtml(safe);
   }
 
   escapeHtml(text) {
-    return text
-      .replace(/&/g, '&')
-      .replace(/</g, '<')
-      .replace(/>/g, '>');
+    return escapeHtml(text);
   }
 
   showLoading(isLoading) {

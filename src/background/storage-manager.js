@@ -1,5 +1,8 @@
 import { STORAGE_KEYS, DEFAULT_PREFERENCES, DEFAULT_PROFILE } from '../shared/constants.js';
 
+const DEFAULT_GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
+const DEFAULT_GROQ_API_KEY = process.env.GROQ_API_KEY || '';
+
 class StorageManager {
   async getLocal(key) {
     return new Promise((resolve) => {
@@ -47,6 +50,20 @@ class StorageManager {
         resolve();
       });
     });
+  }
+
+  async getCredentials() {
+    const stored = await this.getLocal(STORAGE_KEYS.CREDENTIALS);
+    return (
+      stored || {
+        geminiApiKey: DEFAULT_GEMINI_API_KEY,
+        groqApiKey: DEFAULT_GROQ_API_KEY
+      }
+    );
+  }
+
+  async saveCredentials(credentials) {
+    await this.setLocal(STORAGE_KEYS.CREDENTIALS, credentials);
   }
 
   async getPreferences() {
@@ -140,6 +157,14 @@ class StorageManager {
 
   async saveCurrentPageContext(context) {
     await this.setSession(STORAGE_KEYS.CURRENT_PAGE_CONTEXT, context);
+  }
+
+  async getLastSelection() {
+    return this.getSession(STORAGE_KEYS.LAST_SELECTION);
+  }
+
+  async saveLastSelection(selection) {
+    await this.setSession(STORAGE_KEYS.LAST_SELECTION, selection);
   }
 }
 

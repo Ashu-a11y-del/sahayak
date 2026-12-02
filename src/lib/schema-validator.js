@@ -11,17 +11,57 @@ export const ChatResponseSchema = z.object({
   grounded: z.boolean()
 });
 
-export const ActionProposalSchema = z.object({
-  action: z.enum(['click', 'type', 'select', 'scroll', 'done']),
-  targetId: z.number().int().nonnegative().optional(),
-  value: z.string().optional(),
+export const ActionProposalSchema = z
+  .object({
+    action: z.enum(['click', 'type', 'select', 'scroll', 'done']),
+    targetId: z.number().int().nonnegative().optional(),
+    value: z.string().optional(),
+    reason: z.string().min(1).max(200)
+  })
+  .superRefine((proposal, ctx) => {
+    const needsTarget = proposal.action !== 'done';
+    const needsValue = proposal.action === 'type' || proposal.action === 'select';
+
+    if (needsTarget && (proposal.targetId === undefined || proposal.targetId === null)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['targetId'],
+        message: `targetId is required for action "${proposal.action}"`
+      });
+    }
+
+    if (needsValue && (proposal.value === undefined || proposal.value === '')) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['value'],
+        message: `value is required for action "${proposal.action}"`
+      });
+    }
+
+    if (!needsValue && proposal.value !== undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['value'],
+        message: `value is not allowed for action "${proposal.action}"`
+      });
+    }
+  });
+
+export const ElementSelectionSchema = z.object({
+  targetId: z.number().int().positive(),
   reason: z.string().min(1).max(200)
 });
 
-export const ElementSelectionSchema = z.object({
-  targetId: z.number().int().nonnegative(),
-  reason: z.string().min(1).max(200)
-});
+export function validateTargetExists(actionMap, targetId) {
+  const element = actionMap?.elements?.find(e => e.id === targetId);
+  if (!element) {
+    return { valid: false, reason: `Element ${targetId} is not present in the current action map` };
+  }
+  if (element.isSensitive) {
+    return { valid: false, reason: 'Element is a restricted field' };
+  }
+  return { valid: true, element };
+}
 
 export const VisualQAResponseSchema = z.object({
   answer: z.string().min(1)

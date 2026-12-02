@@ -1,14 +1,22 @@
+import { escapeHtml } from './escape.js';
+
+const SAFE_URL = /^(https?:|mailto:|#|\/|\.\/|\.\.\/)/i;
+
+function safeHref(url) {
+  const trimmed = url.trim();
+  return SAFE_URL.test(trimmed) ? trimmed : '#';
+}
+
 export function renderMarkdown(text) {
   if (!text) return '';
-  
-  return text
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
+
+  const escaped = escapeHtml(text);
+
+  return escaped
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/\*(.+?)\*/g, '<em>$1</em>')
     .replace(/`(.+?)`/g, '<code>$1</code>')
-    .replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+    .replace(/\[(.+?)\]\((.+?)\)/g, (_match, label, url) => `<a href="${safeHref(url)}" target="_blank" rel="noopener">${label}</a>`)
     .replace(/\n\n/g, '</p><p>')
     .replace(/\n/g, '<br>')
     .replace(/^/, '<p>')

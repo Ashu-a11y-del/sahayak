@@ -1,11 +1,6 @@
-import { MessageType, Language } from '../shared/types.js';
-import { STORAGE_KEYS, DEFAULT_PREFERENCES } from '../shared/constants.js';
+import { MessageType } from '../shared/types.js';
 import { showToast } from './utils/toast.js';
-import { renderMarkdown } from './utils/markdown-renderer.js';
-import { apiClient } from '../background/api-client.js';
-import { SummarySchema, ChatResponseSchema, VisualQAResponseSchema } from '../lib/schema-validator.js';
-import { YOUTUBE_URL_REGEX } from '../shared/constants.js';
-import { z } from 'zod';
+import { useChat } from './hooks/useChat.js';
 
 class SahayakApp {
   constructor() {
@@ -17,8 +12,12 @@ class SahayakApp {
     this.actionLogs = [];
     this.agentState = null;
     this.chatHistory = [];
+    this.chatStore = useChat();
     this.currentSummary = null;
-    this.isPuterReady = false;
+    this.pendingScreenshot = null;
+    this.pendingVisualQA = null;
+    this.pendingFind = null;
+    this.modelStatus = null;
     
     this.init();
   }
@@ -31,18 +30,29 @@ class SahayakApp {
     this.loadComponents();
     this.setupMessageListener();
     this.checkAgentState();
-    await this.initPuter();
+    this.loadModelStatus();
+    this.restoreChat();
   }
 
-  async initPuter() {
+  async restoreChat() {
     try {
-      await apiClient.init();
-      this.isPuterReady = true;
-      console.log('Puter.js initialized');
-    } catch (error) {
-      console.warn('Puter.js not available:', error.message);
-      showToast('Puter.js not loaded. AI features require Puter.js script.', 'warning');
+      const history = await this.chatStore.restore();
+      this.chatHistory = history;
+      if (history.length && this.chatInterface) {
+        this.chatInterface.setMessages(history);
+      }
+    } catch {
+      // storage unavailable, chat history stays in memory only
     }
+  }
+
+  loadModelStatus() {
+    chrome.runtime.sendMessage({ type: MessageType.GET_MODEL_STATUS }, (response) => {
+      if (response?.status) {
+        this.modelStatus = response.status;
+        this.updateModelIndicator();
+      }
+    });
   }
 
   async loadSettings() {
@@ -62,8 +72,9 @@ class SahayakApp {
     const tabBtns = document.querySelectorAll('.tab-btn');
     
     tabBtns.forEach(btn => {
-      btn.addEventListener('click', () => {
-        const tab = btn.dataset.tab;
+      const button = /** @type {HTMLElement} */ (btn);
+      button.addEventListener('click', () => {
+        const tab = button.dataset.tab;
         this.switchTab(tab);
       });
     });
@@ -72,20 +83,26 @@ class SahayakApp {
   switchTab(tab) {
     this.currentTab = tab;
     document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.tab === tab);
+      const button = /** @type {HTMLElement} */ (btn);
+      button.classList.toggle('active', button.dataset.tab === tab);
     });
     document.querySelectorAll('.tab-panel').forEach(panel => {
-      panel.classList.toggle('active', panel.id === `${tab}Tab`);
+      const section = /** @type {HTMLElement} */ (panel);
+      section.classList.toggle('active', section.id === `${tab}Tab`);
     });
   }
 
   setupLanguageToggle() {
-    const toggle = document.getElementById('languageToggle');
-    toggle.value = this.language;
-    toggle.addEventListener('change', async (e) => {
-      this.language = e.target.value;
-      await this.saveLanguagePreference();
-      this.updateComponentsLanguage();
+    import('./components/LanguageToggle.js').then(module => {
+      this.languageToggle = new module.LanguageToggle({
+        container: document.getElementById('languageToggleContainer'),
+        language: this.language,
+        onChange: async (language) => {
+          this.language = language;
+          await this.saveLanguagePreference();
+          this.updateComponentsLanguage();
+        }
+      });
     });
   }
 
@@ -123,6 +140,7 @@ class SahayakApp {
   loadComponents() {
     this.loadSummarizeView();
     this.loadChatInterface();
+    this.loadScreenshotCapture();
     this.loadAgentControls();
     this.loadSkillsManager();
     this.loadSettingsPanel();
@@ -149,6 +167,17 @@ class SahayakApp {
     });
   }
 
+  loadScreenshotCapture() {
+    import('./components/ScreenshotCapture.js').then(module => {
+      this.screenshotCapture = new module.ScreenshotCapture({
+        container: document.getElementById('screenshotCapture'),
+        language: this.language,
+        onCapture: (options) => this.captureScreenshot(options),
+        onVisualQA: (image, question) => this.askVisualQuestion(image, question)
+      });
+    });
+  }
+
   loadAgentControls() {
     import('./components/AgentControls.js').then(module => {
       this.agentControls = new module.AgentControls({
@@ -158,7 +187,8 @@ class SahayakApp {
         onApprove: () => this.approveAgentAction(),
         onSkip: () => this.skipAgentAction(),
         onStop: () => this.stopAgent(),
-        onDryRunToggle: (enabled) => this.toggleDryRun(enabled)
+        onDryRunToggle: (enabled) => this.toggleDryRun(enabled),
+        onFindElement: (query) => this.findElement(query)
       });
     });
   }
@@ -183,7 +213,7 @@ class SahayakApp {
         profile: this.profile,
         onSaveSettings: (settings) => this.saveSettings(settings),
         onSaveProfile: (profile) => this.saveProfile(profile),
-        onValidateApiKey: () => Promise.resolve(true)
+        onValidateApiKey: (key) => this.validateApiKey(key)
       });
     });
   }
@@ -196,6 +226,24 @@ class SahayakApp {
 
   handleBackgroundMessage(message) {
     switch (message.type) {
+      case MessageType.SUMMARY_RESULT:
+        this.handleSummaryResult(message.data);
+        break;
+      case MessageType.CHAT_STREAM_CHUNK:
+        this.chatInterface?.appendStreamChunk(message.text);
+        break;
+      case MessageType.CHAT_COMPLETE:
+        this.chatInterface?.completeStream(message.message);
+        this.persistChatMessage(message.message);
+        break;
+      case MessageType.CHAT_ERROR:
+        this.chatInterface?.showErrorWithRetry(message.error, () => {
+          if (this.lastChatQuestion) {
+            this.sendChatMessage(this.lastChatQuestion);
+          }
+        });
+        showToast(message.error, 'error');
+        break;
       case MessageType.ACTION_PROPOSAL:
         this.agentControls?.showProposal(message.proposal);
         this.showStopButton();
@@ -204,13 +252,61 @@ class SahayakApp {
         this.agentControls?.addLogEntry(message.logEntry);
         break;
       case MessageType.AGENT_COMPLETE:
-        this.agentControls?.setState('complete', message.summary);
+        this.agentControls?.setState('completed', message.summary);
         this.hideStopButton();
         break;
       case MessageType.AGENT_ERROR:
-        this.agentControls?.setState('error', message.error);
+        this.agentControls?.setState('failed', message.error);
         this.hideStopButton();
         showToast(message.error, 'error');
+        break;
+      case MessageType.VISUAL_QA_RESULT:
+        if (this.pendingVisualQA) {
+          this.pendingVisualQA.resolve(message.answer);
+          this.pendingVisualQA = null;
+        }
+        this.screenshotCapture?.showAnswer(message.answer);
+        break;
+      case MessageType.VISUAL_QA_ERROR:
+        if (this.pendingVisualQA) {
+          this.pendingVisualQA.reject(new Error(message.error));
+          this.pendingVisualQA = null;
+        }
+        showToast(message.error, 'error');
+        break;
+      case MessageType.SCREENSHOT_DATA:
+        if (this.pendingScreenshot) {
+          if (message.error) {
+            this.pendingScreenshot.reject(new Error(message.error));
+          } else if (message.dataUrl) {
+            this.pendingScreenshot.resolve(message.dataUrl);
+          }
+          this.pendingScreenshot = null;
+        }
+        break;
+      case MessageType.MODEL_STATUS:
+        this.handleModelStatus(message.status);
+        break;
+      case MessageType.ELEMENT_FOUND:
+        this.agentControls?.showFoundElement(message.element || { id: message.targetId }, message.reason);
+        showToast(`Found element #${message.targetId}`, 'success');
+        if (this.pendingFind) {
+          this.pendingFind();
+          this.pendingFind = null;
+        }
+        break;
+      case MessageType.ELEMENT_NOT_FOUND:
+        this.agentControls?.showElementNotFound(message.error || 'Element not found');
+        if (this.pendingFind) {
+          this.pendingFind();
+          this.pendingFind = null;
+        }
+        break;
+      case MessageType.ACTION_MAP_READY:
+        showToast(`Found ${message.count} interactive elements`, 'info');
+        break;
+      case MessageType.AGENT_STATUS:
+        this.agentControls?.setState(message.status);
         break;
       case MessageType.ERROR:
         showToast(message.message, 'error');
@@ -218,9 +314,55 @@ class SahayakApp {
     }
   }
 
+  handleModelStatus(status) {
+    const previous = this.modelStatus;
+    this.modelStatus = status;
+    this.updateModelIndicator();
+
+    if (!previous) return;
+
+    if (status.quotaExhausted && !previous.quotaExhausted) {
+      showToast('Free-tier quota reached. Falling back to a lighter model.', 'warning');
+    }
+
+    if (status.rateLimitedUntil && !previous.rateLimitedUntil) {
+      showToast('Rate limited by the AI provider. Retrying automatically.', 'warning');
+    }
+  }
+
+  updateModelIndicator() {
+    if (!this.modelStatus) return;
+    const status = this.modelStatus;
+    let label = status.current || 'Flash-Lite';
+    let className = 'badge-info';
+
+    if (status.quotaExhausted) {
+      label = 'Quota reached';
+      className = 'badge-danger';
+    } else if (status.rateLimitedUntil && Date.now() < status.rateLimitedUntil) {
+      const seconds = Math.ceil((status.rateLimitedUntil - Date.now()) / 1000);
+      label = `Rate limited (${seconds}s)`;
+      className = 'badge-warning';
+    }
+
+    let indicator = document.getElementById('modelIndicator');
+    if (!indicator) {
+      indicator = document.createElement('span');
+      indicator.id = 'modelIndicator';
+      indicator.className = 'badge';
+      const headerActions = document.querySelector('.header-actions');
+      if (headerActions) {
+        headerActions.insertBefore(indicator, headerActions.firstChild);
+      }
+    }
+    indicator.className = `badge ${className}`;
+    indicator.textContent = label;
+    indicator.title = status.lastFailure ? `Last error: ${status.lastFailure}` : 'Active AI model';
+  }
+
   async checkAgentState() {
     const state = await chrome.runtime.sendMessage({ type: 'GET_AGENT_STATE' });
-    if (state && state.status !== 'idle') {
+    if (state && state.status && state.status !== 'idle') {
       this.agentState = state;
       this.showStopButton();
       if (state.status === 'awaiting_approval' && state.pendingProposal) {
@@ -231,210 +373,122 @@ class SahayakApp {
   }
 
   async summarizeCurrentPage() {
-    if (!this.isPuterReady) {
-      showToast('Puter.js not ready. Please wait...', 'warning');
-      return;
-    }
-
-    try {
-      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      if (!tab?.url) return;
-
-      const pageCheck = await chrome.runtime.sendMessage({ type: 'CHECK_PAGE_SAFETY', url: tab.url });
-      if (pageCheck?.blocked) {
-        showToast(`Cannot summarize: ${pageCheck.reason}`, 'error');
-        return;
-      }
-
-      this.summarizeView?.showLoading(true);
-      showToast('Extracting article content...', 'info');
-
-      const response = await chrome.tabs.sendMessage(tab.id, { type: MessageType.EXTRACT_ARTICLE });
-      if (!response?.content?.textContent) {
-        showToast('Could not extract article content', 'error');
-        this.summarizeView?.showLoading(false);
-        return;
-      }
-
-      showToast('Generating summary with AI...', 'info');
-      const summary = await this.generateSummary(response.content.textContent, this.language);
-      
-      this.summarizeView?.showLoading(false);
-      this.handleSummaryResult({ ...summary, source: 'article', url: tab.url });
-      showToast('Summary complete!', 'success');
-    } catch (error) {
-      this.summarizeView?.showLoading(false);
-      showToast(`Summarization failed: ${error.message}`, 'error');
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab?.url) {
+      chrome.runtime.sendMessage({ type: MessageType.SUMMARIZE_PAGE, url: tab.url });
     }
   }
 
   async summarizeYouTube(url) {
-    if (!this.isPuterReady) {
-      showToast('Puter.js not ready. Please wait...', 'warning');
-      return;
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab?.url) {
+      chrome.runtime.sendMessage({ type: MessageType.SUMMARIZE_YOUTUBE, url });
     }
-
-    try {
-      const match = url.match(YOUTUBE_URL_REGEX);
-      if (!match) {
-        showToast('Invalid YouTube URL', 'error');
-        return;
-      }
-
-      const videoId = match[1];
-      this.summarizeView?.showLoading(true);
-      showToast('Fetching transcript...', 'info');
-
-      const transcript = await this.fetchYouTubeTranscript(videoId);
-      if (!transcript) {
-        showToast('No transcript available for this video', 'error');
-        this.summarizeView?.showLoading(false);
-        return;
-      }
-
-      showToast('Generating summary with AI...', 'info');
-      const summary = await this.generateYouTubeSummary(transcript, this.language, videoId);
-      
-      this.summarizeView?.showLoading(false);
-      this.handleSummaryResult({ ...summary, source: 'youtube', url, videoId });
-      showToast('Summary complete!', 'success');
-    } catch (error) {
-      this.summarizeView?.showLoading(false);
-      showToast(`YouTube summarization failed: ${error.message}`, 'error');
-    }
-  }
-
-  async fetchYouTubeTranscript(videoId) {
-    try {
-      const response = await fetch(`https://www.youtube.com/api/timedtext?v=${videoId}&fmt=json3`);
-      if (!response.ok) return null;
-      const data = await response.json();
-      const events = data.events || [];
-      return events
-        .filter(e => e.segs)
-        .map(e => ({
-          start: e.tStartMs / 1000,
-          text: e.segs.map(s => s.utf8).join('')
-        }))
-        .filter(e => e.text.trim());
-    } catch {
-      return null;
-    }
-  }
-
-  async generateSummary(content, language) {
-    const langInstruction = language === 'hinglish' 
-      ? 'Respond in Hinglish (Hindi written in English script).'
-      : 'Respond in English.';
-
-    const prompt = `Summarize the following article. ${langInstruction}
-
-Return ONLY valid JSON with:
-- tldr: one-line summary (max 500 chars)
-- keyPoints: exactly 5 key points (each max 300 chars)
-- nextSteps: up to 5 suggested next steps (each max 200 chars)
-
-Article content:
-${content.slice(0, 15000)}`;
-
-    return apiClient.chat(prompt, { schema: SummarySchema });
-  }
-
-  async generateYouTubeSummary(transcript, language, videoId) {
-    const langInstruction = language === 'hinglish' 
-      ? 'Respond in Hinglish (Hindi written in English script).'
-      : 'Respond in English.';
-
-    const transcriptText = transcript.map(t => `[${this.formatTime(t.start)}] ${t.text}`).join('\n');
-    
-    const prompt = `Summarize this YouTube video transcript. ${langInstruction}
-
-Return ONLY valid JSON with:
-- tldr: one-line summary (max 500 chars)
-- keyPoints: exactly 5 key points (each max 300 chars)
-- nextSteps: up to 5 suggested next steps (each max 200 chars)
-- chapters: array of {timestamp: seconds, title: string} for key moments
-
-Transcript:
-${transcriptText.slice(0, 15000)}`;
-
-    const result = await apiClient.chat(prompt, { 
-      schema: SummarySchema.extend({
-        chapters: z.array(z.object({ timestamp: z.number(), title: z.string() })).optional()
-      })
-    });
-
-    if (result.chapters) {
-      result.chapters = result.chapters.map(c => ({
-        ...c,
-        url: `https://www.youtube.com/watch?v=${videoId}&t=${Math.floor(c.timestamp)}`
-      }));
-    }
-    return result;
-  }
-
-  formatTime(seconds) {
-    const mins = Math.floor(seconds / 60);
-    const secs = Math.floor(seconds % 60);
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
   }
 
   async sendChatMessage(question) {
-    if (!this.isPuterReady) {
-      showToast('Puter.js not ready. Please wait...', 'warning');
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id) return;
+
+    this.lastChatQuestion = question;
+    const history = this.chatStore.recent(10);
+    await this.persistChatMessage({ role: 'user', content: question });
+
+    chrome.runtime.sendMessage({ 
+      type: MessageType.PAGE_CHAT, 
+      question, 
+      history,
+      tabId: tab.id
+    });
+  }
+
+  async persistChatMessage(message) {
+    if (!message) return;
+    this.chatHistory = await this.chatStore.add(message);
+  }
+
+  async captureScreenshot(options) {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id) throw new Error('No active tab found');
+
+    return new Promise((resolve, reject) => {
+      this.pendingScreenshot = { resolve, reject };
+
+      if (options.region) {
+        chrome.runtime.sendMessage({
+          type: MessageType.CAPTURE_SCREENSHOT,
+          region: true,
+          tabId: tab.id
+        });
+      } else {
+        chrome.runtime.sendMessage({
+          type: MessageType.CAPTURE_SCREENSHOT,
+          tabId: tab.id
+        });
+      }
+
+      setTimeout(() => {
+        if (this.pendingScreenshot) {
+          this.pendingScreenshot.reject(new Error('Screenshot timed out'));
+          this.pendingScreenshot = null;
+        }
+      }, 30000);
+    });
+  }
+
+  async askVisualQuestion(image, question) {
+    return new Promise((resolve, reject) => {
+      this.pendingVisualQA = { resolve, reject };
+
+      chrome.runtime.sendMessage({
+        type: MessageType.VISUAL_QA,
+        image,
+        question
+      }, (response) => {
+        if (response?.error) {
+          this.pendingVisualQA?.reject(new Error(response.error));
+          this.pendingVisualQA = null;
+        }
+      });
+
+      setTimeout(() => {
+        if (this.pendingVisualQA) {
+          this.pendingVisualQA.reject(new Error('Visual QA timed out'));
+          this.pendingVisualQA = null;
+        }
+      }, 60000);
+    });
+  }
+
+  async findElement(query) {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id) {
+      this.agentControls?.showElementNotFound('No active tab found');
       return;
     }
 
-    try {
-      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      if (!tab?.id) return;
+    return new Promise((resolve) => {
+      this.pendingFind = resolve;
 
-      this.chatHistory.push({ role: 'user', content: question });
-      this.chatInterface?.addMessage({ role: 'user', content: question });
-      this.chatInterface?.setLoading(true);
+      chrome.runtime.sendMessage({
+        type: MessageType.FIND_ELEMENT,
+        query,
+        tabId: tab.id
+      });
 
-      const response = await chrome.tabs.sendMessage(tab.id, { type: MessageType.GET_PAGE_CONTEXT, maxChars: 15000 });
-      if (!response?.text) {
-        this.chatInterface?.showError('Could not get page content');
-        this.chatInterface?.setLoading(false);
-        return;
-      }
-
-      const langInstruction = this.language === 'hinglish' 
-        ? 'Respond in Hinglish (Hindi written in English script).'
-        : 'Respond in English.';
-
-      const prompt = `You are an AI assistant that answers questions based ONLY on the provided page content. 
-If the answer is not in the page content, say "I cannot find this information on the current page."
-${langInstruction}
-
-Page content:
-${response.text}
-
-Conversation history:
-${this.chatHistory.slice(-10).map(m => `${m.role}: ${m.content}`).join('\n')}
-
-Current question: ${question}
-
-Return ONLY valid JSON with:
-- answer: your response
-- grounded: boolean (true if answer comes from page content)`;
-
-      const result = await apiClient.chat(prompt, { schema: ChatResponseSchema });
-      
-      this.chatHistory.push({ role: 'assistant', content: result.answer, grounded: result.grounded });
-      this.chatInterface?.addMessage({ role: 'assistant', content: result.answer, grounded: result.grounded });
-      this.chatInterface?.setLoading(false);
-    } catch (error) {
-      this.chatInterface?.setLoading(false);
-      this.chatInterface?.showError(`Chat failed: ${error.message}`);
-    }
+      setTimeout(() => {
+        if (this.pendingFind) {
+          this.pendingFind();
+          this.pendingFind = null;
+        }
+      }, 60000);
+    });
   }
 
   async startAgentTask(instruction) {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (tab?.id) {
-      this.agentControls?.setState('running');
+      this.agentControls?.setState('scanning');
       this.showStopButton();
       chrome.runtime.sendMessage({ 
         type: MessageType.START_AGENT_TASK, 
@@ -455,7 +509,7 @@ Return ONLY valid JSON with:
   async stopAgent() {
     await chrome.runtime.sendMessage({ type: MessageType.USER_DECISION, decision: 'stop' });
     this.hideStopButton();
-    this.agentControls?.setState('idle');
+    this.agentControls?.setState('stopped', 'Stopped by user');
   }
 
   async toggleDryRun(enabled) {
@@ -474,40 +528,10 @@ Return ONLY valid JSON with:
   }
 
   async runSkill(skill) {
-    if (!this.isPuterReady) {
-      showToast('Puter.js not ready. Please wait...', 'warning');
-      return;
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab?.id) {
+      chrome.runtime.sendMessage({ type: 'RUN_SKILL', skill, tabId: tab.id });
     }
-
-    try {
-      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      if (!tab?.id) return;
-
-      const response = await chrome.tabs.sendMessage(tab.id, { type: MessageType.GET_PAGE_CONTEXT, maxChars: 15000 });
-      const pageContext = response?.text || '';
-      
-      const profile = await this.getProfile();
-      const profileContext = `Name: ${profile.name}\nCollege: ${profile.college}\nSkills: ${(profile.skills || []).join(', ')}`;
-      
-      let prompt = skill.prompt
-        .replace(/{{pageContext}}/g, pageContext)
-        .replace(/{{selection}}/g, '')
-        .replace(/{{profile}}/g, profileContext);
-      
-      const result = await apiClient.chat(prompt);
-      this.chatInterface?.addMessage({ role: 'assistant', content: result, grounded: true });
-      this.switchTab('chat');
-    } catch (error) {
-      showToast(`Skill failed: ${error.message}`, 'error');
-    }
-  }
-
-  async getProfile() {
-    return new Promise((resolve) => {
-      chrome.runtime.sendMessage({ type: MessageType.GET_PROFILE }, (response) => {
-        resolve(response?.profile || {});
-      });
-    });
   }
 
   async saveSettings(settings) {
@@ -522,9 +546,17 @@ Return ONLY valid JSON with:
     showToast('Profile saved', 'success');
   }
 
+  async validateApiKey(key) {
+    return new Promise((resolve) => {
+      chrome.runtime.sendMessage({ type: MessageType.VALIDATE_API_KEY, key }, (response) => {
+        resolve(response?.valid);
+      });
+    });
+  }
+
   handleSummaryResult(data) {
     this.currentSummary = data;
-    this.summarizeView?.render(data);
+    this.summarizeView?.renderSummary(data);
   }
 }
 

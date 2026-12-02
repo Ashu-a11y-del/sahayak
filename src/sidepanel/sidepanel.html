@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Sahayak</title>
   <link rel="stylesheet" href="sidepanel.css">
-  <script src="https://js.puter.com/v2/"></script>
 </head>
 <body>
   <div id="app">
@@ -17,10 +16,7 @@
         <span>Sahayak</span>
       </div>
       <div class="header-actions">
-        <select id="languageToggle" class="language-toggle">
-          <option value="english">English</option>
-          <option value="hinglish">Hinglish</option>
-        </select>
+        <div id="languageToggleContainer"></div>
         <button id="stopAgentBtn" class="btn btn-danger stop-btn" style="display: none;">Stop</button>
       </div>
     </header>
@@ -28,6 +24,7 @@
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="summarize" class="tab-btn active">Summarize</button>
       <button role="tab" data-tab="chat" class="tab-btn">Chat</button>
+      <button role="tab" data-tab="screenshot" class="tab-btn">Screenshot</button>
       <button role="tab" data-tab="agent" class="tab-btn">Agent</button>
       <button role="tab" data-tab="skills" class="tab-btn">Skills</button>
       <button role="tab" data-tab="settings" class="tab-btn">Settings</button>
@@ -40,6 +37,10 @@
       
       <section id="chatTab" class="tab-panel" role="tabpanel">
         <div id="chatInterface"></div>
+      </section>
+      
+      <section id="screenshotTab" class="tab-panel" role="tabpanel">
+        <div id="screenshotCapture"></div>
       </section>
       
       <section id="agentTab" class="tab-panel" role="tabpanel">

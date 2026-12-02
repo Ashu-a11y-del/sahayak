@@ -1,4 +1,4 @@
-import { SkillCategory } from '../../shared/types.js';
+import { escapeHtml } from '../utils/escape.js';
 
 export class SkillsManager {
   constructor({ container, language, onRunSkill }) {
@@ -190,7 +190,7 @@ export class SkillsManager {
     const reader = new FileReader();
     reader.onload = async (e) => {
       try {
-        const skills = JSON.parse(e.target.result);
+        const skills = JSON.parse(String(e.target.result));
         if (Array.isArray(skills)) {
           for (const skill of skills) {
             await chrome.runtime.sendMessage({ type: 'SAVE_SKILL', skill: { ...skill, id: crypto.randomUUID() } });
@@ -267,9 +267,6 @@ export class SkillsManager {
   }
 
   escapeHtml(text) {
-    return text
-      .replace(/&/g, '&')
-      .replace(/</g, '<')
-      .replace(/>/g, '>');
+    return escapeHtml(text);
   }
 }

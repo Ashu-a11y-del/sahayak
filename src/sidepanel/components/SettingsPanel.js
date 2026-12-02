@@ -1,14 +1,15 @@
-import { DEFAULT_PREFERENCES, DEFAULT_PROFILE } from '../../shared/constants.js';
+import { DEFAULT_PREFERENCES, DEFAULT_PROFILE, TRANSLATION_LANGUAGES } from '../../shared/constants.js';
 import { showToast } from '../utils/toast.js';
 
 export class SettingsPanel {
-  constructor({ container, language, settings, profile, onSaveSettings, onSaveProfile }) {
+  constructor({ container, language, settings, profile, onSaveSettings, onSaveProfile, onValidateApiKey }) {
     this.container = container;
     this.language = language;
     this.settings = { ...DEFAULT_PREFERENCES, ...settings };
     this.profile = { ...DEFAULT_PROFILE, ...profile };
     this.onSaveSettings = onSaveSettings;
     this.onSaveProfile = onSaveProfile;
+    this.onValidateApiKey = onValidateApiKey;
     this.render();
   }
 
@@ -21,22 +22,56 @@ export class SettingsPanel {
     this.container.innerHTML = `
       <div class="settings-panel">
         <section class="settings-section card">
-          <h3 class="card-title">AI Provider</h3>
-          <p class="text-muted text-sm mb-12">Sahayak uses <a href="https://puter.com" target="_blank" rel="noopener">Puter.js</a> for free AI access. No API keys needed!</p>
-          <p class="text-sm mb-8">Make sure you're signed in to Puter in this browser for AI features to work.</p>
-          <button id="checkPuterAuth" class="btn btn-secondary btn-sm">Check Puter Status</button>
-          <p id="puterStatus" class="text-sm mt-4"></p>
+          <h3 class="card-title">API Keys</h3>
+          <p class="text-muted text-sm mb-12">Your keys are stored locally and never sent to our servers.</p>
+          
+          <div class="form-group">
+            <label class="label">Gemini API Key <span class="text-sm text-muted">(required)</span></label>
+            <div class="input-wrapper">
+              <input type="password" id="geminiKey" class="input" placeholder="Enter your Gemini API key" value="${this.settings.geminiApiKey || ''}">
+              <button id="toggleGeminiKey" class="btn btn-ghost btn-sm" type="button">Show</button>
+            </div>
+            <button id="validateGeminiKey" class="btn btn-secondary btn-sm mt-8">Validate Key</button>
+            <p id="geminiKeyStatus" class="text-sm mt-4"></p>
+          </div>
+          
+          <div class="form-group mt-16">
+            <label class="label">Groq API Key <span class="text-sm text-muted">(optional, fallback)</span></label>
+            <div class="input-wrapper">
+              <input type="password" id="groqKey" class="input" placeholder="Enter your Groq API key" value="${this.settings.groqApiKey || ''}">
+              <button id="toggleGroqKey" class="btn btn-ghost btn-sm" type="button">Show</button>
+            </div>
+          </div>
         </section>
         
         <section class="settings-section card mt-16">
           <h3 class="card-title">Preferences</h3>
           
           <div class="form-group">
+            <label class="label">Default Model</label>
+            <select id="defaultModel" class="input">
+              <option value="gemini-flash-lite" ${this.settings.defaultModel === 'gemini-flash-lite' ? 'selected' : ''}>Gemini Flash-Lite (fast, free)</option>
+              <option value="gemini-flash" ${this.settings.defaultModel === 'gemini-flash' ? 'selected' : ''}>Gemini Flash (better reasoning)</option>
+              <option value="groq" ${this.settings.defaultModel === 'groq' ? 'selected' : ''}>Groq (text only, fallback)</option>
+            </select>
+          </div>
+          
+          <div class="form-group mt-12">
             <label class="label">Default Language</label>
             <select id="defaultLanguage" class="input">
               <option value="english" ${this.settings.language === 'english' ? 'selected' : ''}>English</option>
               <option value="hinglish" ${this.settings.language === 'hinglish' ? 'selected' : ''}>Hinglish</option>
             </select>
+          </div>
+          
+          <div class="form-group mt-12">
+            <label class="label">Translate Language</label>
+            <select id="translateLanguage" class="input">
+              ${TRANSLATION_LANGUAGES.map(language => `
+                <option value="${language.id}" ${this.settings.translateLanguage === language.id ? 'selected' : ''}>${language.label}</option>
+              `).join('')}
+            </select>
+            <p class="text-sm text-muted mt-4">Used by the right-click Translate action when no language is picked from the menu.</p>
           </div>
           
           <div class="form-group mt-12">
@@ -103,7 +138,7 @@ export class SettingsPanel {
         </section>
         
         <div class="settings-actions mt-16">
-          <button id="saveSettingsBtn" class="btn btn-primary">Save Settings</button>
+          <button id="saveSettingsBtn" class="btn btn-primary">Save All Settings</button>
           <button id="saveProfileBtn" class="btn btn-secondary">Save Profile</button>
         </div>
         
@@ -112,7 +147,7 @@ export class SettingsPanel {
         <section class="settings-section card">
           <h3 class="card-title">Danger Zone</h3>
           <button id="clearDataBtn" class="btn btn-danger">Clear All Local Data</button>
-          <p class="text-sm text-muted mt-4">This will remove profile, skills, and action logs.</p>
+          <p class="text-sm text-muted mt-4">This will remove API keys, profile, skills, and action logs.</p>
         </section>
       </div>
     `;
@@ -121,46 +156,67 @@ export class SettingsPanel {
   }
 
   setupEventListeners() {
-    const checkPuter = this.container.querySelector('#checkPuterAuth');
+    const toggleGemini = this.container.querySelector('#toggleGeminiKey');
+    const toggleGroq = this.container.querySelector('#toggleGroqKey');
+    const validateGemini = this.container.querySelector('#validateGeminiKey');
     const saveSettings = this.container.querySelector('#saveSettingsBtn');
     const saveProfile = this.container.querySelector('#saveProfileBtn');
     const clearData = this.container.querySelector('#clearDataBtn');
 
-    checkPuter.addEventListener('click', () => this.checkPuterStatus());
+    toggleGemini.addEventListener('click', () => this.togglePassword('geminiKey', toggleGemini));
+    toggleGroq.addEventListener('click', () => this.togglePassword('groqKey', toggleGroq));
+    validateGemini.addEventListener('click', () => this.validateGemini());
     saveSettings.addEventListener('click', () => this.saveSettings());
     saveProfile.addEventListener('click', () => this.saveProfile());
     clearData.addEventListener('click', () => this.clearAllData());
   }
 
-  async checkPuterStatus() {
-    const statusEl = this.container.querySelector('#puterStatus');
-    try {
-      if (typeof puter !== 'undefined') {
-        const user = await puter.auth.getUser();
-        if (user) {
-          statusEl.textContent = `✓ Signed in as ${user.username || user.email || 'user'}`;
-          statusEl.style.color = 'var(--success)';
-        } else {
-          statusEl.textContent = '✗ Not signed in to Puter. Click "Sign in" on puter.com';
-          statusEl.style.color = 'var(--danger)';
-        }
-      } else {
-        statusEl.textContent = '✗ Puter.js not loaded';
-        statusEl.style.color = 'var(--danger)';
-      }
-    } catch (error) {
-      statusEl.textContent = `✗ Error: ${error.message}`;
+  togglePassword(inputId, button) {
+    const input = this.container.querySelector(`#${inputId}`);
+    if (input.type === 'password') {
+      input.type = 'text';
+      button.textContent = 'Hide';
+    } else {
+      input.type = 'password';
+      button.textContent = 'Show';
+    }
+  }
+
+  async validateGemini() {
+    const key = this.container.querySelector('#geminiKey').value.trim();
+    const statusEl = this.container.querySelector('#geminiKeyStatus');
+    
+    if (!key) {
+      statusEl.textContent = 'Please enter a key first';
+      statusEl.style.color = 'var(--warning)';
+      return;
+    }
+
+    statusEl.textContent = 'Validating...';
+    statusEl.style.color = 'var(--text-secondary)';
+
+    const valid = await this.onValidateApiKey(key);
+    
+    if (valid) {
+      statusEl.textContent = '✓ Valid API key';
+      statusEl.style.color = 'var(--success)';
+    } else {
+      statusEl.textContent = '✗ Invalid API key';
       statusEl.style.color = 'var(--danger)';
     }
   }
 
   async saveSettings() {
     const settings = {
+      defaultModel: this.container.querySelector('#defaultModel').value,
       language: this.container.querySelector('#defaultLanguage').value,
+      translateLanguage: this.container.querySelector('#translateLanguage').value,
       autoScanOnOpen: this.container.querySelector('#autoScan').checked,
       showBadges: this.container.querySelector('#showBadges').checked,
       maxAgentSteps: parseInt(this.container.querySelector('#maxSteps').value) || 20,
-      theme: this.container.querySelector('#theme').value
+      theme: this.container.querySelector('#theme').value,
+      geminiApiKey: this.container.querySelector('#geminiKey').value,
+      groqApiKey: this.container.querySelector('#groqKey').value
     };
 
     await this.onSaveSettings(settings);
@@ -189,7 +245,7 @@ export class SettingsPanel {
   }
 
   async clearAllData() {
-    if (!confirm('This will delete ALL local data including profile, skills, and logs. Are you sure?')) return;
+    if (!confirm('This will delete ALL local data including API keys, profile, skills, and logs. Are you sure?')) return;
     if (!confirm('This action cannot be undone. Continue?')) return;
 
     await chrome.runtime.sendMessage({ type: 'CLEAR_ALL_DATA' });

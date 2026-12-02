@@ -1,4 +1,7 @@
 import { MessageType } from '../shared/types.js';
+import { TRANSLATION_LANGUAGES } from '../shared/constants.js';
+
+const TRANSLATE_MENU_PREFIX = 'sahayak-translate-';
 
 export class ContextMenuManager {
   constructor() {
@@ -7,48 +10,72 @@ export class ContextMenuManager {
 
   async initialize() {
     if (this.initialized) return;
-    
-    chrome.contextMenus.removeAll(() => {
-      chrome.contextMenus.create({
-        id: 'sahayak-explain',
-        title: 'Explain with Sahayak',
-        contexts: ['selection']
-      });
-      chrome.contextMenus.create({
-        id: 'sahayak-translate',
-        title: 'Translate with Sahayak',
-        contexts: ['selection']
-      });
-      chrome.contextMenus.create({
-        id: 'sahayak-draft-reply',
-        title: 'Draft Reply with Sahayak',
-        contexts: ['selection']
-      });
-      this.initialized = true;
+
+    await new Promise(resolve => chrome.contextMenus.removeAll(() => resolve()));
+
+    chrome.contextMenus.create({
+      id: 'sahayak-explain',
+      title: 'Explain with Sahayak',
+      contexts: ['selection']
     });
+
+    chrome.contextMenus.create({
+      id: TRANSLATE_MENU_PREFIX,
+      title: 'Translate with Sahayak',
+      contexts: ['selection']
+    });
+
+    for (const language of TRANSLATION_LANGUAGES) {
+      chrome.contextMenus.create({
+        id: `${TRANSLATE_MENU_PREFIX}${language.id}`,
+        parentId: TRANSLATE_MENU_PREFIX,
+        title: language.label,
+        contexts: ['selection']
+      });
+    }
+
+    chrome.contextMenus.create({
+      id: 'sahayak-draft-reply',
+      title: 'Draft Reply with Sahayak',
+      contexts: ['selection']
+    });
+
+    this.initialized = true;
+  }
+
+  resolveAction(menuItemId) {
+    if (menuItemId === 'sahayak-explain') {
+      return { type: MessageType.EXPLAIN_SELECTION };
+    }
+    if (menuItemId === 'sahayak-draft-reply') {
+      return { type: MessageType.DRAFT_REPLY };
+    }
+    if (menuItemId.startsWith(TRANSLATE_MENU_PREFIX)) {
+      return {
+        type: MessageType.TRANSLATE_SELECTION,
+        targetLang: menuItemId.slice(TRANSLATE_MENU_PREFIX.length)
+      };
+    }
+    return null;
   }
 
   setupListener(handleMessage) {
     chrome.contextMenus.onClicked.addListener((info, tab) => {
-      if (!info.selectionText) return;
-      
-      let action;
-      switch (info.menuItemId) {
-        case 'sahayak-explain':
-          action = MessageType.EXPLAIN_SELECTION;
-          break;
-        case 'sahayak-translate':
-          action = MessageType.TRANSLATE_SELECTION;
-          break;
-        case 'sahayak-draft-reply':
-          action = MessageType.DRAFT_REPLY;
-          break;
-        default:
-          return;
+      if (!info.selectionText || !tab?.id) return;
+
+      const action = this.resolveAction(info.menuItemId);
+      if (!action) return;
+
+      const opening = chrome.sidePanel.open({ tabId: tab.id });
+      if (opening && typeof opening.catch === 'function') {
+        opening.catch(() => {});
       }
 
-      chrome.sidePanel.open({ tabId: tab.id });
-      handleMessage({ type: action, text: info.selectionText, tabId: tab.id });
+      handleMessage(
+        { type: action.type, text: info.selectionText, targetLang: action.targetLang, tabId: tab.id },
+        { tab },
+        () => {}
+      );
     });
   }
 }

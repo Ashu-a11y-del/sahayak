@@ -1,4 +1,5 @@
 import { renderMarkdown } from '../utils/markdown-renderer.js';
+import { escapeHtml } from '../utils/escape.js';
 
 export class ChatInterface {
   constructor({ container, language, onSendMessage }) {
@@ -90,6 +91,22 @@ export class ChatInterface {
     this.scrollToBottom();
   }
 
+  setMessages(messages) {
+    this.messages = Array.isArray(messages) ? [...messages] : [];
+    this.streamingMessage = null;
+
+    if (!this.messages.length) {
+      this.showWelcome();
+      return;
+    }
+
+    this.messagesEl.innerHTML = '';
+    for (const message of this.messages) {
+      this.renderMessage(message);
+    }
+    this.scrollToBottom();
+  }
+
   renderMessage(message) {
     const div = document.createElement('div');
     div.className = `chat-message ${message.role}`;
@@ -132,12 +149,75 @@ export class ChatInterface {
     this.scrollToBottom();
   }
 
+  completeStream(message) {
+    if (!this.streamingMessage) {
+      this.addMessage(message);
+      return;
+    }
+
+    const content = message?.content ?? this.streamingMessage.content;
+    this.streamingMessage.content = content;
+    this.streamingMessage.grounded = message?.grounded;
+
+    const header = this.streamingMessage.element.querySelector('.message-header');
+    const groundedBadge = message?.grounded === false
+      ? '<span class="badge badge-warning" style="margin-left: 8px;">Not in page</span>'
+      : message?.grounded === true
+        ? '<span class="badge badge-success" style="margin-left: 8px;">From page</span>'
+        : '';
+    if (header && groundedBadge) {
+      header.insertAdjacentHTML('beforeend', groundedBadge);
+    }
+
+    this.streamingMessage.element.querySelector('.message-content').innerHTML = renderMarkdown(content);
+    this.streamingMessage.element.classList.remove('streaming');
+    this.streamingMessage = null;
+    this.scrollToBottom();
+  }
+
   showError(error) {
     if (this.streamingMessage) {
       this.streamingMessage.element.remove();
       this.streamingMessage = null;
     }
     this.addMessage({ role: 'assistant', content: `Error: ${error}`, grounded: false });
+  }
+
+  showErrorWithRetry(error, onRetry) {
+    if (this.streamingMessage) {
+      this.completeStream({ content: this.streamingMessage.content });
+    }
+
+    const div = document.createElement('div');
+    div.className = 'chat-message assistant error-message';
+    div.innerHTML = `
+      <div class="message-header">
+        <span class="message-role">Sahayak</span>
+        <span class="badge badge-danger">Error</span>
+      </div>
+      <div class="message-content">
+        <p>${this.escapeHtml(error)}</p>
+        <div class="error-actions">
+          <button class="btn btn-secondary btn-sm retry-btn">Retry</button>
+          <button class="btn btn-ghost btn-sm dismiss-btn">Dismiss</button>
+        </div>
+      </div>
+    `;
+
+    div.querySelector('.retry-btn').addEventListener('click', () => {
+      div.remove();
+      onRetry();
+    });
+    div.querySelector('.dismiss-btn').addEventListener('click', () => {
+      div.remove();
+    });
+
+    this.messagesEl.appendChild(div);
+    this.scrollToBottom();
+  }
+
+  escapeHtml(text) {
+    return escapeHtml(text);
   }
 
   scrollToBottom() {

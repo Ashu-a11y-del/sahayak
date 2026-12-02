@@ -1,4 +1,5 @@
 export const STORAGE_KEYS = {
+  CREDENTIALS: 'sahayak_credentials',
   PREFERENCES: 'sahayak_preferences',
   PROFILE: 'sahayak_profile',
   SKILLS: 'sahayak_skills',
@@ -7,15 +8,18 @@ export const STORAGE_KEYS = {
   CURRENT_ACTION_MAP: 'sahayak_current_action_map',
   PENDING_PROPOSAL: 'sahayak_pending_proposal',
   CHAT_HISTORY: 'sahayak_chat_history',
-  CURRENT_PAGE_CONTEXT: 'sahayak_current_page_context'
+  CURRENT_PAGE_CONTEXT: 'sahayak_current_page_context',
+  LAST_SELECTION: 'sahayak_last_selection'
 };
 
 export const DEFAULT_PREFERENCES = {
+  defaultModel: 'gemini-flash-lite',
   autoScanOnOpen: true,
   showBadges: true,
   maxAgentSteps: 20,
   theme: 'system',
-  language: 'english'
+  language: 'english',
+  translateLanguage: 'hinglish'
 };
 
 export const DEFAULT_PROFILE = {
@@ -27,11 +31,30 @@ export const DEFAULT_PROFILE = {
   preferredTone: 'professional'
 };
 
-export const MAX_CHAT_HISTORY = 20;
-export const MAX_ACTION_LOGS = 100;
+export const DEFAULT_TRANSLATION_LANGUAGE = 'hinglish';
+
+export const TRANSLATION_LANGUAGES = [
+  { id: 'hinglish', label: 'Hinglish' },
+  { id: 'hindi', label: 'Hindi' },
+  { id: 'english', label: 'English' },
+  { id: 'spanish', label: 'Spanish' },
+  { id: 'french', label: 'French' },
+  { id: 'german', label: 'German' },
+  { id: 'portuguese', label: 'Portuguese' },
+  { id: 'japanese', label: 'Japanese' },
+  { id: 'korean', label: 'Korean' },
+  { id: 'chinese', label: 'Chinese' },
+  { id: 'arabic', label: 'Arabic' },
+  { id: 'russian', label: 'Russian' }
+];
+
+export const MAX_CHAT_HISTORY = 20;export const MAX_ACTION_LOGS = 100;
 export const MAX_PAGE_CONTEXT_CHARS = 15000;
 export const AGENT_STEP_TIMEOUT = 30000;
-export const API_REQUEST_TIMEOUT = 60000;
+export const API_REQUEST_TIMEOUT = 30000;
+export const MAX_SCANNED_ELEMENTS = 150;
+export const MAX_ELEMENTS_IN_PROMPT = 60;
+export const MAX_ACTION_MAP_CHARS = 20000;
 
 export const SELECTORS = {
   INTERACTIVE: [
@@ -98,7 +121,7 @@ export const SENSITIVE_SCHEMES = ['chrome:', 'edge:', 'brave:', 'about:', 'moz-e
 
 export const YOUTUBE_URL_REGEX = /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|v\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/;
 
-export const PUTER_MODELS = {
-  TEXT: 'gpt-4o-mini',
-  VISION: 'gpt-4o'
+export const API_ENDPOINTS = {
+  GEMINI: 'https://generativelanguage.googleapis.com/v1beta/models',
+  GROQ: 'https://api.groq.com/openai/v1/chat/completions'
 };
