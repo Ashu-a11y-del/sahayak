@@ -1,67 +1,129 @@
 import { MessageType } from '../shared/types.js';
-import { SELECTORS, MAX_ACTION_LOGS } from '../shared/constants.js';
+import { SELECTORS, MAX_SCANNED_ELEMENTS } from '../shared/constants.js';
+import { descriptorFromElement, analyzeElement } from '../lib/element-classifier.js';
+import { BadgeOverlay } from './badge-overlay.js';
 
-let badgeContainer = null;
 let currentActionMap = null;
 let elementIndex = 0;
 
-function generateSelector(element) {
-  if (element.id) {
-    return `#${element.id}`;
+const overlay = new BadgeOverlay();
+
+function isUnique(selector) {
+  try {
+    return document.querySelectorAll(selector).length === 1;
+  } catch {
+    return false;
   }
+}
+
+function escapeIdentifier(value) {
+  if (window.CSS && typeof window.CSS.escape === 'function') {
+    return window.CSS.escape(value);
+  }
+  return String(value).replace(/([^\w-])/g, '\\$1');
+}
+
+function escapeAttributeValue(value) {
+  return String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+
+function idSelector(element) {
+  const id = element.getAttribute('id');
+  if (!id) return null;
+  const selector = `#${escapeIdentifier(id)}`;
+  return isUnique(selector) ? selector : null;
+}
+
+function nameSelector(element) {
+  const name = element.getAttribute('name');
+  if (!name) return null;
+  const selector = `${element.tagName.toLowerCase()}[name="${escapeAttributeValue(name)}"]`;
+  return isUnique(selector) ? selector : null;
+}
+
+function ariaLabelSelector(element) {
+  const label = element.getAttribute('aria-label');
+  if (!label) return null;
+  const selector = `[aria-label="${escapeAttributeValue(label)}"]`;
+  return isUnique(selector) ? selector : null;
+}
+
+function dataTestIdSelector(element) {
+  const testId = element.getAttribute('data-testid') || element.getAttribute('data-test-id');
+  if (!testId) return null;
+  const selector = `[data-testid="${escapeAttributeValue(testId)}"]`;
+  return isUnique(selector) ? selector : null;
+}
+
+function pathSelector(element) {
   const path = [];
   let current = element;
-  while (current && current !== document.body) {
-    let selector = current.tagName.toLowerCase();
-    if (current.className && typeof current.className === 'string') {
-      const classes = current.className.trim().split(/\s+/).filter(c => c && !c.startsWith('_') && !c.includes(':'));
-      if (classes.length) {
-        selector += '.' + classes[0];
-      }
-    }
+  let depth = 0;
+
+  while (current && current !== document.body && current !== document.documentElement && depth < 6) {
+    let segment = current.tagName.toLowerCase();
+
     const parent = current.parentElement;
     if (parent) {
       const siblings = Array.from(parent.children).filter(el => el.tagName === current.tagName);
       if (siblings.length > 1) {
-        const index = siblings.indexOf(current) + 1;
-        selector += `:nth-of-type(${index})`;
+        segment += `:nth-of-type(${siblings.indexOf(current) + 1})`;
       }
     }
-    path.unshift(selector);
+
+    path.unshift(segment);
+    const candidate = path.join(' > ');
+    if (isUnique(candidate)) {
+      return candidate;
+    }
+
     current = parent;
-    if (path.length > 4) break;
+    depth++;
   }
+
   return path.join(' > ');
+}
+
+function generateSelector(element) {
+  return (
+    idSelector(element) ||
+    dataTestIdSelector(element) ||
+    nameSelector(element) ||
+    ariaLabelSelector(element) ||
+    pathSelector(element)
+  );
 }
 
 function isElementVisible(element) {
   const rect = element.getBoundingClientRect();
   const style = window.getComputedStyle(element);
-  return rect.width > 0 && rect.height > 0 && 
-         style.display !== 'none' && 
-         style.visibility !== 'hidden' && 
-         style.opacity !== '0';
+  return (
+    rect.width > 0 &&
+    rect.height > 0 &&
+    style.display !== 'none' &&
+    style.visibility !== 'hidden' &&
+    style.opacity !== '0'
+  );
 }
 
 function isInteractive(element) {
   const tag = element.tagName.toLowerCase();
   const type = (element.type || '').toLowerCase();
   const role = element.getAttribute('role') || '';
-  
+
   if (['button', 'a', 'textarea', 'select'].includes(tag)) return true;
   if (tag === 'input' && !['hidden', 'submit', 'button', 'reset', 'image'].includes(type)) return true;
-  if (role === 'button' || role === 'checkbox' || role === 'menuitem' || role === 'tab' || role === 'textbox') return true;
+  if (['button', 'checkbox', 'menuitem', 'tab', 'textbox', 'switch', 'searchbox', 'combobox', 'slider'].includes(role)) return true;
   if (element.hasAttribute('onclick') || element.hasAttribute('data-action')) return true;
   if (element.contentEditable === 'true') return true;
   if (element.tabIndex >= 0) return true;
-  
+
   return false;
 }
 
 function getElementText(element) {
   const tag = element.tagName.toLowerCase();
-  const type = (element.type || '').toLowerCase();
-  
+
   if (tag === 'input' || tag === 'textarea') {
     return element.value || element.placeholder || element.getAttribute('aria-label') || '';
   }
@@ -87,124 +149,59 @@ function scanElements() {
   const elements = [];
   const selector = SELECTORS.INTERACTIVE.join(', ');
   const candidates = document.querySelectorAll(selector);
-  
+
   for (const el of candidates) {
+    if (elements.length >= MAX_SCANNED_ELEMENTS) break;
     if (!isElementVisible(el) || !isInteractive(el)) continue;
-    
+
     const rect = el.getBoundingClientRect();
     if (rect.width < 10 || rect.height < 10) continue;
-    
+
+    const descriptor = descriptorFromElement(el);
+    const analysis = analyzeElement(descriptor);
+
     const id = ++elementIndex;
-    const tag = el.tagName.toLowerCase();
-    const type = el.type || '';
-    const role = el.getAttribute('role') || '';
-    const text = getElementText(el).slice(0, 200);
-    const placeholder = el.placeholder || '';
-    const value = el.value || '';
     const options = getElementOptions(el);
-    const checked = el.checked || false;
-    const href = el.href || '';
-    const selector_str = generateSelector(el);
-    
+
     elements.push({
       id,
-      tag,
-      type,
-      role,
-      text,
-      placeholder,
-      value,
+      tag: descriptor.tag,
+      type: descriptor.type,
+      role: descriptor.role,
+      name: descriptor.name,
+      autocomplete: descriptor.autocomplete,
+      ariaLabel: descriptor.ariaLabel,
+      elementType: analysis.elementType,
+      label: analysis.label,
+      text: getElementText(el).slice(0, 200),
+      placeholder: descriptor.placeholder,
+      value: descriptor.value,
       options,
-      checked,
-      href,
-      rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height, top: rect.top, left: rect.left, bottom: rect.bottom, right: rect.right },
-      selector: selector_str,
-      isSensitive: false
+      checked: /** @type {any} */ (el).checked || false,
+      href: descriptor.href,
+      rect: {
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+        top: rect.top,
+        left: rect.left,
+        bottom: rect.bottom,
+        right: rect.right
+      },
+      selector: generateSelector(el),
+      isSensitive: analysis.isSensitive,
+      sensitiveReason: analysis.sensitiveReason
     });
   }
-  
+
   return {
     elements,
     pageUrl: window.location.href,
     pageTitle: document.title,
-    timestamp: Date.now()
+    timestamp: Date.now(),
+    truncated: elements.length >= MAX_SCANNED_ELEMENTS
   };
-}
-
-function createBadge(element, id) {
-  const badge = document.createElement('div');
-  badge.className = 'sahayak-badge';
-  badge.textContent = id;
-  badge.dataset.sahayakId = id;
-  badge.style.cssText = `
-    position: fixed;
-    top: ${element.rect.top - 20}px;
-    left: ${element.rect.left - 20}px;
-    z-index: 2147483647;
-    background: #2563eb;
-    color: white;
-    font-size: 11px;
-    font-weight: bold;
-    font-family: system-ui, sans-serif;
-    padding: 2px 6px;
-    border-radius: 9999px;
-    pointer-events: none;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
-    white-space: nowrap;
-  `;
-  return badge;
-}
-
-function showBadges(actionMap) {
-  hideBadges();
-  badgeContainer = document.createElement('div');
-  badgeContainer.id = 'sahayak-badge-container';
-  badgeContainer.style.cssText = 'position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2147483647;';
-  document.body.appendChild(badgeContainer);
-  
-  for (const el of actionMap.elements) {
-    const badge = createBadge(el, el.id);
-    badgeContainer.appendChild(badge);
-  }
-}
-
-function hideBadges() {
-  if (badgeContainer) {
-    badgeContainer.remove();
-    badgeContainer = null;
-  }
-}
-
-function highlightElement(targetId) {
-  const badges = document.querySelectorAll('.sahayak-badge');
-  badges.forEach(b => {
-    b.style.background = '#2563eb';
-    b.style.transform = 'scale(1)';
-  });
-  
-  const targetBadge = document.querySelector(`.sahayak-badge[data-sahayak-id="${targetId}"]`);
-  if (targetBadge) {
-    targetBadge.style.background = '#dc2626';
-    targetBadge.style.transform = 'scale(1.5)';
-    targetBadge.style.transition = 'all 0.2s ease';
-    
-    const element = currentActionMap?.elements.find(e => e.id === targetId);
-    if (element) {
-      window.scrollTo({
-        top: element.rect.top - 100,
-        left: element.rect.left - 100,
-        behavior: 'smooth'
-      });
-    }
-  }
-}
-
-function removeHighlight() {
-  const badges = document.querySelectorAll('.sahayak-badge');
-  badges.forEach(b => {
-    b.style.background = '#2563eb';
-    b.style.transform = 'scale(1)';
-  });
 }
 
 async function executeAction(action) {
@@ -212,12 +209,12 @@ async function executeAction(action) {
   if (!element) {
     return { success: false, error: `Element ${action.targetId} not found` };
   }
-  
+
   const el = document.querySelector(element.selector);
   if (!el) {
     return { success: false, error: 'Element no longer in DOM' };
   }
-  
+
   try {
     switch (action.action) {
       case 'click':
@@ -247,9 +244,9 @@ async function executeAction(action) {
       case 'done':
         break;
     }
-    
+
     await new Promise(r => setTimeout(r, 500));
-    
+
     return { success: true };
   } catch (error) {
     return { success: false, error: error.message };
@@ -262,10 +259,11 @@ function fillForm(fieldMap) {
     try {
       const el = document.querySelector(selector);
       if (el) {
-        el.focus();
-        el.value = value;
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-        el.dispatchEvent(new Event('change', { bubbles: true }));
+        const field = /** @type {any} */ (el);
+        field.focus();
+        field.value = value;
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        field.dispatchEvent(new Event('change', { bubbles: true }));
         results[selector] = true;
       } else {
         results[selector] = false;
@@ -279,14 +277,15 @@ function fillForm(fieldMap) {
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const { type } = message;
-  
+
   switch (type) {
     case MessageType.SCAN_ELEMENTS: {
       currentActionMap = scanElements();
+      overlay.show(currentActionMap);
       sendResponse(currentActionMap);
       break;
     }
-    
+
     case MessageType.EXECUTE_ACTION: {
       (async () => {
         const result = await executeAction(message.action);
@@ -294,27 +293,27 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       })();
       return true;
     }
-    
+
     case MessageType.HIGHLIGHT_ELEMENT: {
-      highlightElement(message.targetId);
-      sendResponse({ success: true });
+      const found = overlay.highlight(message.targetId);
+      sendResponse({ success: found, targetId: message.targetId });
       break;
     }
-    
+
     case MessageType.REMOVE_BADGES: {
-      hideBadges();
+      overlay.hide();
       sendResponse({ success: true });
       break;
     }
-    
+
     case MessageType.FILL_FORM: {
       const results = fillForm(message.fieldMap);
       sendResponse({ results });
       break;
     }
-    
+
     case MessageType.ABORT_AGENT: {
-      hideBadges();
+      overlay.hide();
       sendResponse({ success: true });
       break;
     }

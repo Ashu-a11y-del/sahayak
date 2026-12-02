@@ -1,9 +1,29 @@
 import {
   BLOCKED_DOMAIN_PATTERNS,
   BLOCKED_URL_PATTERNS,
-  SENSITIVE_SCHEMES,
-  SELECTORS
+  SENSITIVE_SCHEMES
 } from '../shared/constants.js';
+import {
+  descriptorFromElement,
+  descriptorFromRecord,
+  detectSensitive,
+  classifyElement,
+  ELEMENT_TYPES
+} from '../lib/element-classifier.js';
+
+const CONSEQUENTIAL_KEYWORDS = [
+  'submit',
+  'pay',
+  'send',
+  'confirm',
+  'delete',
+  'remove',
+  'purchase',
+  'buy',
+  'order',
+  'checkout',
+  'transfer'
+];
 
 export class SafetyGuard {
   isPageBlocked(url) {
@@ -32,49 +52,35 @@ export class SafetyGuard {
 
   isFieldSensitive(element) {
     if (!element) return false;
-    const tag = element.tagName.toLowerCase();
-    const type = (element.type || '').toLowerCase();
-    const autocomplete = (element.autocomplete || '').toLowerCase();
-    const name = (element.name || '').toLowerCase();
-    const ariaLabel = (element.getAttribute('aria-label') || '').toLowerCase();
-    const placeholder = (element.placeholder || '').toLowerCase();
-
-    if (tag === 'input') {
-      if (type === 'password') return true;
-      if (autocomplete.includes('current-password') || autocomplete.includes('new-password')) return true;
-      if (autocomplete.includes('one-time') || autocomplete.includes('otp')) return true;
-      if (autocomplete.startsWith('cc-')) return true;
-      if (name.includes('password') || name.includes('pass')) return true;
-      if (name.includes('otp') || name.includes('code')) return true;
-      if (name.includes('card') || name.includes('cvv') || name.includes('cvc')) return true;
-      if (ariaLabel.includes('password') || ariaLabel.includes('otp') || ariaLabel.includes('card')) return true;
-      if (placeholder.includes('password') || placeholder.includes('otp') || placeholder.includes('card')) return true;
-    }
-
-    if (element.hasAttribute('data-sensitive')) return true;
-
-    return false;
+    const descriptor = element.tagName ? descriptorFromElement(element) : descriptorFromRecord(element);
+    return detectSensitive(descriptor).sensitive;
   }
 
   isConsequentialAction(element) {
     if (!element) return false;
-    const tag = element.tagName.toLowerCase();
-    const type = (element.type || '').toLowerCase();
-    const text = (element.textContent || element.value || element.getAttribute('aria-label') || '').toLowerCase();
+    const descriptor = element.tagName ? descriptorFromElement(element) : descriptorFromRecord(element);
+    const elementType = classifyElement(descriptor);
+    const text = [descriptor.text, descriptor.value, descriptor.ariaLabel].filter(Boolean).join(' ');
 
-    if (tag === 'button' && type === 'submit') return true;
-    if (tag === 'input' && type === 'submit') return true;
-    if (element.hasAttribute('data-consequential')) return true;
+    if (descriptor.type === 'submit') return true;
+    if (descriptor.hasDataSensitive) return true;
+    if (elementType === ELEMENT_TYPES.BUTTON && /^(submit|send|apply|continue|next)$/i.test(text.trim())) {
+      return true;
+    }
 
-    const consequentialKeywords = ['submit', 'pay', 'send', 'confirm', 'delete', 'remove', 'purchase', 'buy', 'order', 'checkout', 'transfer'];
-    return consequentialKeywords.some(kw => text.includes(kw));
+    return CONSEQUENTIAL_KEYWORDS.some(keyword => text.includes(keyword));
   }
 
   filterSensitiveElements(elements) {
-    return elements.map(el => ({
-      ...el,
-      isSensitive: this.isFieldSensitive(el)
-    }));
+    return elements.map(element => {
+      const descriptor = descriptorFromRecord(element);
+      const sensitivity = detectSensitive(descriptor);
+      return {
+        ...element,
+        isSensitive: sensitivity.sensitive,
+        sensitiveReason: sensitivity.reason
+      };
+    });
   }
 
   validateActionProposal(proposal, actionMap) {
@@ -84,7 +90,7 @@ export class SafetyGuard {
       return { valid: false, reason: 'Missing targetId' };
     }
 
-    const element = actionMap.elements.find(e => e.id === proposal.targetId);
+    const element = actionMap?.elements?.find(e => e.id === proposal.targetId);
     if (!element) {
       return { valid: false, reason: `Element ${proposal.targetId} not found in action map` };
     }
@@ -94,15 +100,14 @@ export class SafetyGuard {
     }
 
     if (this.isConsequentialAction(element)) {
-      return { valid: true, requiresExtraConfirm: true };
+      return { valid: true, requiresExtraConfirm: true, element };
     }
 
-    return { valid: true };
+    return { valid: true, element };
   }
 
   shouldBlockPageContext(url) {
-    const result = this.isPageBlocked(url);
-    return result.blocked;
+    return this.isPageBlocked(url).blocked;
   }
 }
 

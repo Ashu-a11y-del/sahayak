@@ -1,8 +1,7 @@
-import { renderMarkdown } from '../utils/markdown-renderer.js';
-import { UserDecision, ActionType } from '../../shared/types.js';
+import { escapeHtml } from '../utils/escape.js';
 
 export class AgentControls {
-  constructor({ container, language, onStartTask, onApprove, onSkip, onStop, onDryRunToggle }) {
+  constructor({ container, language, onStartTask, onApprove, onSkip, onStop, onDryRunToggle, onFindElement }) {
     this.container = container;
     this.language = language;
     this.onStartTask = onStartTask;
@@ -10,9 +9,11 @@ export class AgentControls {
     this.onSkip = onSkip;
     this.onStop = onStop;
     this.onDryRunToggle = onDryRunToggle;
+    this.onFindElement = onFindElement;
     this.state = 'idle';
     this.dryRun = false;
     this.logEntries = [];
+    this.finding = false;
     this.render();
   }
 
@@ -30,6 +31,15 @@ export class AgentControls {
             <input type="checkbox" id="dryRunToggle" ${this.dryRun ? 'checked' : ''}>
             <span>Dry Run</span>
           </label>
+        </div>
+        
+        <div id="findItArea" class="agent-section">
+          <label class="label">Find It For Me</label>
+          <div class="input-wrapper">
+            <input type="text" id="findItInput" class="input" placeholder="e.g., the search box, the apply button">
+            <button id="findItBtn" class="btn btn-secondary">Find</button>
+          </div>
+          <div id="findItResult" class="find-it-result"></div>
         </div>
         
         <div id="taskInputArea" class="agent-section">
@@ -85,6 +95,16 @@ export class AgentControls {
     const stopBtn = this.container.querySelector('#stopBtn');
     const dryRunToggle = this.container.querySelector('#dryRunToggle');
     const clearLogBtn = this.container.querySelector('#clearLogBtn');
+    const findItBtn = this.container.querySelector('#findItBtn');
+    const findItInput = this.container.querySelector('#findItInput');
+
+    findItBtn.addEventListener('click', () => this.findElement());
+    findItInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this.findElement();
+      }
+    });
 
     startBtn.addEventListener('click', () => {
       const taskInput = this.container.querySelector('#taskInput');
@@ -112,13 +132,15 @@ export class AgentControls {
   setState(state, data = null) {
     this.state = state;
     this.updateUI();
-    
-    if (state === 'running') {
+
+    if (state === 'awaiting_approval' && data) {
       this.showProposal(data);
-    } else if (state === 'complete') {
+    } else if (state === 'completed') {
       this.showStatus('complete', data);
-    } else if (state === 'error') {
+    } else if (state === 'failed') {
       this.showStatus('error', data);
+    } else if (state === 'stopped') {
+      this.showStatus('stopped', data);
     }
   }
 
@@ -127,23 +149,72 @@ export class AgentControls {
     const proposalArea = this.container.querySelector('#proposalArea');
     const statusArea = this.container.querySelector('#statusArea');
     const startBtn = this.container.querySelector('#startTaskBtn');
+    const findItArea = this.container.querySelector('#findItArea');
 
     if (this.state === 'idle') {
       taskArea.style.display = 'block';
       proposalArea.style.display = 'none';
       statusArea.style.display = 'none';
       startBtn.disabled = false;
-    } else if (this.state === 'running' || this.state === 'awaiting_approval') {
+      if (findItArea) findItArea.style.display = 'block';
+    } else if (this.state === 'running' || this.state === 'scanning' || this.state === 'reasoning' || this.state === 'awaiting_approval' || this.state === 'executing') {
       taskArea.style.display = 'none';
-      proposalArea.style.display = 'block';
+      proposalArea.style.display = this.state === 'awaiting_approval' ? 'block' : 'none';
       statusArea.style.display = 'none';
       startBtn.disabled = true;
+      if (findItArea) findItArea.style.display = 'none';
     } else {
       taskArea.style.display = 'none';
       proposalArea.style.display = 'none';
       statusArea.style.display = 'block';
       startBtn.disabled = false;
+      if (findItArea) findItArea.style.display = 'block';
     }
+  }
+
+  async findElement() {
+    const input = this.container.querySelector('#findItInput');
+    const query = input?.value.trim();
+    if (!query || this.finding) return;
+
+    this.setFinding(true);
+    try {
+      await this.onFindElement(query);
+    } finally {
+      this.setFinding(false);
+    }
+  }
+
+  setFinding(finding) {
+    this.finding = finding;
+    const btn = this.container.querySelector('#findItBtn');
+    const result = this.container.querySelector('#findItResult');
+    if (!btn) return;
+
+    btn.disabled = finding;
+    btn.textContent = finding ? 'Finding...' : 'Find';
+
+    if (finding && result) {
+      result.innerHTML = `<div class="find-it-status">Looking for "${this.escapeHtml(this.container.querySelector('#findItInput')?.value.trim() || '')}"...</div>`;
+    }
+  }
+
+  showFoundElement(element, reason) {
+    const result = this.container.querySelector('#findItResult');
+    if (!result) return;
+    result.innerHTML = `
+      <div class="find-it-found">
+        <span class="badge badge-success">#${element.id}</span>
+        <span class="find-it-label">${this.escapeHtml(element.label || element.elementType || 'element')}</span>
+      </div>
+      <div class="find-it-reason">${this.escapeHtml(reason)}</div>
+    `;
+  }
+
+  showElementNotFound(error) {
+    const result = this.container.querySelector('#findItResult');
+    if (!result) return;
+    result.innerHTML = `<div class="find-it-status find-it-error">${this.escapeHtml(error)}</div>`;
   }
 
   showProposal(proposal) {
@@ -167,7 +238,14 @@ export class AgentControls {
           <span class="badge badge-info">${actionLabels[proposal.action] || proposal.action}</span>
           ${requiresExtraConfirm}
         </div>
-        ${proposal.targetId !== undefined ? `
+        ${proposal.target ? `
+          <div class="proposal-target">
+            <label class="label">Target Element</label>
+            <code>#${proposal.target.id}</code>
+            ${proposal.target.label ? `<span class="proposal-target-label">${this.escapeHtml(proposal.target.label)}</span>` : ''}
+            ${proposal.target.elementType ? `<span class="badge badge-info">${this.escapeHtml(proposal.target.elementType)}</span>` : ''}
+          </div>
+        ` : proposal.targetId !== undefined ? `
           <div class="proposal-target">
             <label class="label">Target Element</label>
             <code>#${proposal.targetId}</code>
@@ -242,6 +320,8 @@ export class AgentControls {
 
   showStatus(type, message) {
     const content = this.container.querySelector('#statusContent');
+    if (!content) return;
+
     if (type === 'complete') {
       content.innerHTML = `
         <div class="status-complete">
@@ -253,7 +333,14 @@ export class AgentControls {
           <p>${this.escapeHtml(message)}</p>
         </div>
       `;
-    } else if (type === 'error') {
+    } else if (type === 'stopped') {
+      content.innerHTML = `
+        <div class="status-stopped">
+          <h4>Task Stopped</h4>
+          <p>${this.escapeHtml(message || 'You stopped the agent.')}</p>
+        </div>
+      `;
+    } else {
       content.innerHTML = `
         <div class="status-error">
           <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="1.5" style="margin-bottom: 12px;">
@@ -269,9 +356,6 @@ export class AgentControls {
   }
 
   escapeHtml(text) {
-    return text
-      .replace(/&/g, '&')
-      .replace(/</g, '<')
-      .replace(/>/g, '>');
+    return escapeHtml(text);
   }
 }
