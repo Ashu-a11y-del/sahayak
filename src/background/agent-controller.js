@@ -5,6 +5,7 @@ import { AgentState, UserDecision, MessageType, ActionType } from '../shared/typ
 import { ActionProposalSchema } from '../lib/schema-validator.js';
 import { buildAgentPrompt } from '../shared/prompts/agent-loop.js';
 import { MAX_AGENT_HISTORY } from '../shared/constants.js';
+import { sendToTab } from './tab-bridge.js';
 
 const TERMINAL_STATES = [AgentState.COMPLETED, AgentState.STOPPED, AgentState.FAILED];
 const INTERRUPTED_STATES = [AgentState.SCANNING, AgentState.REASONING, AgentState.EXECUTING];
@@ -29,6 +30,7 @@ export class AgentController {
       history: [],
       tabId: null,
       dryRun: false,
+      privatePage: false,
       lastError: null,
       startedAt: null,
       updatedAt: Date.now()
@@ -207,12 +209,17 @@ export class AgentController {
     this.state.status = AgentState.SCANNING;
     await this.persistState();
 
-    const response = await chrome.tabs.sendMessage(this.state.tabId, { type: MessageType.SCAN_ELEMENTS });
+    const response = await sendToTab(this.state.tabId, { type: MessageType.SCAN_ELEMENTS }, { inject: 'scanner' });
     if (!response?.elements) {
       throw new Error('Failed to scan elements');
     }
     this.state.actionMap = response;
     await storageManager.saveCurrentActionMap(response);
+
+    const hasPasswordField = response.elements.some(
+      element => element.isSensitive && /password/i.test(String(element.sensitiveReason || ''))
+    );
+    this.state.privatePage = hasPasswordField;
 
     this.state.status = AgentState.REASONING;
     await this.persistState();
@@ -308,18 +315,29 @@ export class AgentController {
 
     let result = null;
     try {
-      result = await chrome.tabs.sendMessage(tabId, {
+      result = await sendToTab(tabId, {
         type: MessageType.EXECUTE_ACTION,
         action: proposal,
         target
-      });
+      }, { inject: 'executor' });
     } catch (error) {
       result = { success: false, error: error?.message || 'The page did not respond' };
     }
 
     const outcome = result || { success: false, error: 'No response from page' };
-    await this.logStep(proposal, UserDecision.APPROVE, outcome);
-    return outcome;
+    const safeOutcome = this.redactPrivatePageState(outcome);
+    await this.logStep(proposal, UserDecision.APPROVE, safeOutcome);
+    return safeOutcome;
+  }
+
+  redactPrivatePageState(outcome) {
+    if (!this.state.privatePage || !outcome?.pageState?.textSample) {
+      return outcome;
+    }
+    return {
+      ...outcome,
+      pageState: { ...outcome.pageState, textSample: '' }
+    };
   }
 
   async logStep(proposal, decision, result) {
@@ -382,8 +400,16 @@ export class AgentController {
       const url = tab?.url;
       if (!url) return { allowed: true };
 
-      const check = safetyGuard.isPageBlocked(url);
-      return check.blocked ? { allowed: false, reason: check.reason } : { allowed: true };
+      const blockedSites = await storageManager.getBlockedSites();
+      const check = safetyGuard.isPageBlocked(url, blockedSites);
+      if (check.blocked) return { allowed: false, reason: check.reason };
+
+      const privateCheck = safetyGuard.isPrivatePage(url, tab?.title || '');
+      if (privateCheck.private) {
+        return { allowed: false, reason: `Private page detected (${privateCheck.reason})` };
+      }
+
+      return { allowed: true };
     } catch {
       return { allowed: true };
     }
@@ -451,6 +477,13 @@ export class AgentController {
 
   getState() {
     return { ...this.state };
+  }
+
+  reset() {
+    this.state = this.createInitialState();
+    this.pendingDecision = null;
+    this.resolveDecision = null;
+    this.loopPromise = null;
   }
 }
 

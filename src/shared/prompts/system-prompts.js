@@ -87,10 +87,18 @@ Rules:
 ${getLanguageInstruction(language, 'Write the reply')}`;
 }
 
-export function buildSkillPrompt({ skill, pageContext = '', selection = '', profileContext = '' }) {
-  let prompt = skill.prompt || '';
+export function buildSkillPrompt({ skill, pageContext = '', selection = '', profileContext = '', language = 'english' }) {
+  const template = skill.prompt || '';
+  const usesPlaceholders = /\{\{(pageContext|selection|profile)\}\}/.test(template);
+
+  let prompt = template;
   prompt = prompt.replace(/\{\{pageContext\}\}/g, pageContext);
   prompt = prompt.replace(/\{\{selection\}\}/g, selection);
   prompt = prompt.replace(/\{\{profile\}\}/g, profileContext);
+
+  if (!usesPlaceholders) {
+    prompt = `${prompt}\n\n${getLanguageInstruction(language, 'Write the answer')}`;
+  }
+
   return prompt;
 }

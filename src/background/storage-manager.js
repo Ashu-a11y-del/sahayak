@@ -1,4 +1,6 @@
 import { STORAGE_KEYS, DEFAULT_PREFERENCES, DEFAULT_PROFILE } from '../shared/constants.js';
+import { ProfileSchema, SkillSchema } from '../lib/schema-validator.js';
+import { buildBuiltInSkills, isBuiltInSkill } from '../shared/prompts/skills.js';
 
 const DEFAULT_GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
 const DEFAULT_GROQ_API_KEY = process.env.GROQ_API_KEY || '';
@@ -82,15 +84,54 @@ class StorageManager {
   }
 
   async saveProfile(profile) {
-    await this.setLocal(STORAGE_KEYS.PROFILE, profile);
+    const result = ProfileSchema.safeParse(profile || {});
+    if (!result.success) {
+      const errors = result.error.errors.map(error => `${error.path.join('.')}: ${error.message}`).join('; ');
+      throw new Error(`Profile validation failed: ${errors}`);
+    }
+    const sanitized = { ...DEFAULT_PROFILE, ...result.data };
+    await this.setLocal(STORAGE_KEYS.PROFILE, sanitized);
+    return sanitized;
   }
 
   async getSkills() {
-    return (await this.getLocal(STORAGE_KEYS.SKILLS)) || [];
+    const stored = (await this.getLocal(STORAGE_KEYS.SKILLS)) || [];
+    if (!stored.length) {
+      const seeded = buildBuiltInSkills();
+      await this.setLocal(STORAGE_KEYS.SKILLS, seeded);
+      return seeded;
+    }
+    return stored;
   }
 
   async saveSkills(skills) {
     await this.setLocal(STORAGE_KEYS.SKILLS, skills);
+  }
+
+  async saveSkill(skill) {
+    const result = SkillSchema.safeParse(skill || {});
+    if (!result.success) {
+      const errors = result.error.errors.map(error => `${error.path.join('.')}: ${error.message}`).join('; ');
+      throw new Error(`Skill validation failed: ${errors}`);
+    }
+    const skills = await this.getSkills();
+    const index = skills.findIndex(entry => entry.id === result.data.id);
+    const next = index === -1
+      ? [...skills, { ...result.data, builtIn: isBuiltInSkill(result.data) }]
+      : skills.map((entry, entryIndex) => (entryIndex === index ? { ...result.data, builtIn: entry.builtIn } : entry));
+    await this.saveSkills(next);
+    return next;
+  }
+
+  async deleteSkill(id) {
+    const skills = await this.getSkills();
+    await this.saveSkills(skills.filter(skill => skill.id !== id));
+  }
+
+  async resetSkills() {
+    const seeded = buildBuiltInSkills();
+    await this.saveSkills(seeded);
+    return seeded;
   }
 
   async getActionLogs() {
@@ -165,6 +206,20 @@ class StorageManager {
 
   async saveLastSelection(selection) {
     await this.setSession(STORAGE_KEYS.LAST_SELECTION, selection);
+  }
+
+  async getBlockedSites() {
+    const stored = (await this.getLocal(STORAGE_KEYS.BLOCKED_SITES)) || [];
+    return Array.isArray(stored) ? stored.filter(site => typeof site === 'string') : [];
+  }
+
+  async saveBlockedSites(sites) {
+    const cleaned = (Array.isArray(sites) ? sites : [])
+      .filter(site => typeof site === 'string')
+      .map(site => site.trim().toLowerCase())
+      .filter(Boolean);
+    await this.setLocal(STORAGE_KEYS.BLOCKED_SITES, [...new Set(cleaned)]);
+    return cleaned;
   }
 }
 

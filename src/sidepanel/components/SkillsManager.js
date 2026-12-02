@@ -1,4 +1,13 @@
 import { escapeHtml } from '../utils/escape.js';
+import { SkillCategory } from '../../shared/types.js';
+
+const CATEGORY_LABELS = {
+  [SkillCategory.EXPLAIN]: 'Explain',
+  [SkillCategory.TRANSLATE]: 'Translate',
+  [SkillCategory.DRAFT]: 'Draft Reply',
+  [SkillCategory.SUMMARIZE]: 'Summarize',
+  [SkillCategory.CUSTOM]: 'Custom'
+};
 
 export class SkillsManager {
   constructor({ container, language, onRunSkill }) {
@@ -7,13 +16,52 @@ export class SkillsManager {
     this.onRunSkill = onRunSkill;
     this.skills = [];
     this.editingId = null;
+    this.formOpen = false;
     this.render();
     this.loadSkills();
   }
 
   updateLanguage(language) {
     this.language = language;
+    const state = this.captureFormState();
     this.render();
+    this.restoreFormState(state);
+  }
+
+  captureFormState() {
+    if (!this.formOpen) return null;
+
+    const value = (id) => this.container.querySelector(`#${id}`)?.value ?? '';
+    return {
+      formOpen: true,
+      editingId: this.editingId,
+      name: value('skillName'),
+      description: value('skillDescription'),
+      category: value('skillCategory'),
+      prompt: value('skillPrompt')
+    };
+  }
+
+  restoreFormState(state) {
+    if (!state?.formOpen) return;
+
+    this.formOpen = true;
+    this.editingId = state.editingId;
+    const form = this.container.querySelector('#skillForm');
+    if (form) form.style.display = 'block';
+
+    const title = this.container.querySelector('#formTitle');
+    if (title) title.textContent = state.editingId ? 'Edit Skill' : 'New Skill';
+
+    const set = (id, value) => {
+      const el = this.container.querySelector(`#${id}`);
+      if (el && value !== undefined) el.value = value;
+    };
+
+    set('skillName', state.name);
+    set('skillDescription', state.description);
+    set('skillCategory', state.category);
+    set('skillPrompt', state.prompt);
   }
 
   async loadSkills() {
@@ -110,6 +158,7 @@ export class SkillsManager {
 
   showForm(skill = null) {
     this.editingId = skill?.id || null;
+    this.formOpen = true;
     const form = this.container.querySelector('#skillForm');
     const title = this.container.querySelector('#formTitle');
     title.textContent = skill ? 'Edit Skill' : 'New Skill';
@@ -131,6 +180,7 @@ export class SkillsManager {
 
   hideForm() {
     this.editingId = null;
+    this.formOpen = false;
     this.container.querySelector('#skillForm').style.display = 'none';
   }
 
@@ -145,20 +195,24 @@ export class SkillsManager {
       return;
     }
 
+    const existing = this.skills.find(skill => skill.id === this.editingId);
     const skill = {
       id: this.editingId || crypto.randomUUID(),
       name,
       description,
       category,
       prompt,
-      createdAt: this.editingId ? this.skills.find(s => s.id === this.editingId)?.createdAt || Date.now() : Date.now(),
+      createdAt: existing?.createdAt || Date.now(),
       updatedAt: Date.now()
     };
 
-    if (this.editingId) {
-      await chrome.runtime.sendMessage({ type: 'UPDATE_SKILL', skill });
-    } else {
-      await chrome.runtime.sendMessage({ type: 'SAVE_SKILL', skill });
+    const response = this.editingId
+      ? await chrome.runtime.sendMessage({ type: 'UPDATE_SKILL', skill })
+      : await chrome.runtime.sendMessage({ type: 'SAVE_SKILL', skill });
+
+    if (response?.success === false) {
+      alert(response.error || 'The skill could not be saved');
+      return;
     }
 
     this.hideForm();
@@ -176,11 +230,21 @@ export class SkillsManager {
   }
 
   exportSkills() {
-    const blob = new Blob([JSON.stringify(this.skills, null, 2)], { type: 'application/json' });
+    const payload = this.skills.map(skill => ({
+      id: skill.id,
+      name: skill.name,
+      description: skill.description,
+      category: skill.category,
+      prompt: skill.prompt,
+      createdAt: skill.createdAt,
+      updatedAt: skill.updatedAt
+    }));
+
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `sahayak-skills-${Date.now()}.json`;
+    a.download = `sahayak-skills-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -189,15 +253,43 @@ export class SkillsManager {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = async (e) => {
+      let imported = 0;
+      let skipped = 0;
+
       try {
-        const skills = JSON.parse(String(e.target.result));
-        if (Array.isArray(skills)) {
-          for (const skill of skills) {
-            await chrome.runtime.sendMessage({ type: 'SAVE_SKILL', skill: { ...skill, id: crypto.randomUUID() } });
-          }
-          await this.loadSkills();
-          alert('Skills imported successfully');
+        const parsed = JSON.parse(String(e.target.result));
+        const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.skills) ? parsed.skills : null;
+
+        if (!list) {
+          alert('That file does not contain a skill list');
+          return;
         }
+
+        for (const entry of list) {
+          if (!entry?.name || !entry?.prompt) {
+            skipped += 1;
+            continue;
+          }
+
+          const response = await chrome.runtime.sendMessage({
+            type: 'SAVE_SKILL',
+            skill: {
+              id: crypto.randomUUID(),
+              name: String(entry.name).slice(0, 100),
+              description: String(entry.description || '').slice(0, 500),
+              category: entry.category || 'custom',
+              prompt: String(entry.prompt),
+              createdAt: Date.now(),
+              updatedAt: Date.now()
+            }
+          });
+
+          if (response?.success === false) skipped += 1;
+          else imported += 1;
+        }
+
+        await this.loadSkills();
+        alert(`Imported ${imported} skill${imported === 1 ? '' : 's'}${skipped ? `, skipped ${skipped}` : ''}`);
       } catch {
         alert('Invalid JSON file');
       }
@@ -221,13 +313,7 @@ export class SkillsManager {
       return;
     }
 
-    const categoryLabels = {
-      explain: 'Explain',
-      translate: 'Translate',
-      draft: 'Draft Reply',
-      summarize: 'Summarize',
-      custom: 'Custom'
-    };
+    const categoryLabels = CATEGORY_LABELS;
 
     listEl.innerHTML = this.skills.map(skill => `
       <div class="skill-item card">
@@ -236,13 +322,14 @@ export class SkillsManager {
             <h4 class="skill-name">${this.escapeHtml(skill.name)}</h4>
             <p class="skill-description">${this.escapeHtml(skill.description)}</p>
           </div>
-          <span class="badge badge-info">${categoryLabels[skill.category] || skill.category}</span>
+          <span class="badge badge-info">${this.escapeHtml(categoryLabels[skill.category] || skill.category)}</span>
         </div>
-        <div class="skill-prompt">${this.escapeHtml(skill.prompt.slice(0, 100))}...</div>
+        ${skill.builtIn ? '<div class="skill-prompt"><span class="badge badge-info">Built-in</span></div>' : ''}
+        <div class="skill-prompt">${this.escapeHtml(String(skill.prompt || '').slice(0, 100))}...</div>
         <div class="skill-actions">
-          <button class="btn btn-ghost btn-sm run-skill" data-id="${skill.id}">Run</button>
-          <button class="btn btn-ghost btn-sm edit-skill" data-id="${skill.id}">Edit</button>
-          <button class="btn btn-ghost btn-sm delete-skill" data-id="${skill.id}">Delete</button>
+          <button class="btn btn-ghost btn-sm run-skill" data-id="${this.escapeHtml(skill.id)}">Run</button>
+          <button class="btn btn-ghost btn-sm edit-skill" data-id="${this.escapeHtml(skill.id)}">Edit</button>
+          <button class="btn btn-ghost btn-sm delete-skill" data-id="${this.escapeHtml(skill.id)}">Delete</button>
         </div>
       </div>
     `).join('');

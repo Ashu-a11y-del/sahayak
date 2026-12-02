@@ -34,6 +34,7 @@ beforeEach(() => {
   resetChromeStorage();
   apiClient.currentModelIndex = 0;
   apiClient.abortControllers.clear();
+  apiClient.clearCooldowns();
   apiClient.modelStatus = {
     current: 'Flash-Lite',
     rateLimitedUntil: null,

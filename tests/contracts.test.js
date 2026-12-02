@@ -38,8 +38,31 @@ describe('storage manager', () => {
     expect(prefs).toHaveProperty('defaultModel');
   });
 
-  it('returns an empty list when no skills are stored', async () => {
-    expect(await storageManager.getSkills()).toEqual([]);
+  it('seeds the built-in skills when nothing is stored', async () => {
+    const skills = await storageManager.getSkills();
+    expect(skills.length).toBeGreaterThan(0);
+    expect(skills.every(skill => skill.name && skill.prompt)).toBe(true);
+  });
+
+  it('keeps user skills after the built-in ones are seeded', async () => {
+    await storageManager.saveSkill({
+      id: 'custom-skill',
+      name: 'My skill',
+      description: 'test',
+      prompt: 'do {{pageContext}}',
+      category: 'custom',
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    });
+
+    const skills = await storageManager.getSkills();
+    expect(skills.some(skill => skill.id === 'custom-skill')).toBe(true);
+  });
+
+  it('rejects a profile with an invalid link', async () => {
+    await expect(
+      storageManager.saveProfile({ name: 'Ashu', links: [{ label: 'GitHub', url: 'not-a-url' }] })
+    ).rejects.toThrow(/validation failed/i);
   });
 });
 

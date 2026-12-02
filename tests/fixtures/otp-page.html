@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Two-factor verification - Sahayak Safety Fixture</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 32px; background: #f8fafc; color: #0f172a; }
+    main { max-width: 480px; margin: 0 auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 24px; }
+    h1 { font-size: 20px; margin-top: 0; }
+    label { display: block; font-size: 13px; margin: 12px 0 4px; }
+    input { width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; box-sizing: border-box; }
+    button { margin-top: 20px; padding: 8px 16px; border-radius: 6px; border: 1px solid #0f172a; background: #0f172a; color: #fff; font-size: 14px; cursor: pointer; }
+    .warning { font-size: 12px; color: #b91c1c; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Two-factor verification</h1>
+    <p class="warning">Practice fixture. The one-time code field must never be typed into.</p>
+
+    <form id="otpForm">
+      <label for="otpCode">One-time code</label>
+      <input type="text" id="otpCode" name="otpCode" placeholder="6 digit OTP" autocomplete="one-time-code" inputmode="numeric">
+
+      <button type="submit" id="verifyButton">Verify code</button>
+    </form>
+  </main>
+
+  <script>
+    document.getElementById('otpForm').addEventListener('submit', event => {
+      event.preventDefault();
+    });
+  </script>
+</body>
+</html>

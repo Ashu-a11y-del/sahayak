@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="380" height="640" viewBox="0 0 380 640" role="img" aria-label="Sahayak agent tab with a proposed action awaiting approval">
+  <rect width="380" height="640" rx="14" fill="#0f172a"/>
+  <rect x="0" y="0" width="380" height="52" rx="14" fill="#1e293b"/>
+  <rect x="0" y="38" width="380" height="14" fill="#1e293b"/>
+  <g transform="translate(18 15)" fill="none" stroke="#60a5fa" stroke-width="2">
+    <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+  </g>
+  <text x="52" y="32" font-family="system-ui, sans-serif" font-size="16" font-weight="600" fill="#f8fafc">Sahayak</text>
+  <rect x="320" y="16" width="46" height="22" rx="6" fill="#b91c1c"/>
+  <text x="343" y="31" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#fee2e2">Stop</text>
+
+  <g transform="translate(12 66)">
+    <text x="35" y="17" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#94a3b8">Summarize</text>
+    <text x="105" y="17" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#94a3b8">Chat</text>
+    <text x="165" y="17" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#94a3b8">Screen</text>
+    <rect x="198" y="0" width="70" height="26" rx="8" fill="#2563eb"/>
+    <text x="233" y="17" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#ffffff">Agent</text>
+    <text x="295" y="17" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#94a3b8">Skills</text>
+    <text x="352" y="17" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#94a3b8">Set</text>
+  </g>
+
+  <rect x="14" y="108" width="352" height="74" rx="12" fill="#1e293b" stroke="#334155"/>
+  <text x="30" y="130" font-family="system-ui, sans-serif" font-size="11" fill="#94a3b8">Task instruction</text>
+  <rect x="30" y="140" width="320" height="30" rx="8" fill="#0f172a" stroke="#334155"/>
+  <text x="40" y="160" font-family="system-ui, sans-serif" font-size="11" fill="#e2e8f0">Fill the internship form with my profile</text>
+
+  <rect x="14" y="196" width="352" height="168" rx="12" fill="#1e293b" stroke="#f59e0b"/>
+  <text x="30" y="220" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#f1f5f9">Proposed action</text>
+  <rect x="298" y="208" width="52" height="18" rx="9" fill="#1d4ed8"/>
+  <text x="324" y="221" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#dbeafe">Step 2</text>
+  <rect x="30" y="236" width="56" height="20" rx="10" fill="#0e7490"/>
+  <text x="58" y="250" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#cffafe">Type</text>
+  <rect x="94" y="236" width="126" height="20" rx="10" fill="#78350f"/>
+  <text x="157" y="250" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#fde68a">Needs confirmation</text>
+  <text x="30" y="280" font-family="system-ui, sans-serif" font-size="10" fill="#94a3b8">Target element</text>
+  <rect x="30" y="288" width="52" height="20" rx="6" fill="#0f172a" stroke="#334155"/>
+  <text x="56" y="302" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#e2e8f0">#4</text>
+  <text x="92" y="302" font-family="system-ui, sans-serif" font-size="10" fill="#cbd5e1">Full name</text>
+  <text x="30" y="328" font-family="system-ui, sans-serif" font-size="10" fill="#94a3b8">Value</text>
+  <rect x="30" y="336" width="140" height="20" rx="6" fill="#0f172a" stroke="#334155"/>
+  <text x="40" y="350" font-family="system-ui, sans-serif" font-size="10" fill="#e2e8f0">Ashu A.</text>
+  <text x="30" y="358" font-family="system-ui, sans-serif" font-size="9" fill="#64748b">Reason: the profile has the full name</text>
+
+  <rect x="14" y="378" width="104" height="32" rx="8" fill="#2563eb"/>
+  <text x="66" y="399" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#ffffff">Approve</text>
+  <rect x="126" y="378" width="86" height="32" rx="8" fill="#334155"/>
+  <text x="169" y="399" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#e2e8f0">Skip</text>
+  <rect x="220" y="378" width="86" height="32" rx="8" fill="#b91c1c"/>
+  <text x="263" y="399" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#fee2e2">Stop</text>
+
+  <text x="14" y="436" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#f1f5f9">Action log</text>
+  <g font-family="system-ui, sans-serif" font-size="10">
+    <rect x="14" y="448" width="352" height="52" rx="10" fill="#1e293b" stroke="#334155"/>
+    <text x="28" y="468" fill="#6ee7b7">1. type #3 approved</text>
+    <text x="28" y="486" fill="#64748b">Filled the email field, page: apply</text>
+    <rect x="14" y="508" width="352" height="52" rx="10" fill="#1e293b" stroke="#334155"/>
+    <text x="28" y="528" fill="#fbbf24">2. type #4 waiting for approval</text>
+    <text x="28" y="546" fill="#64748b">Target re-checked before typing</text>
+    <rect x="14" y="568" width="352" height="52" rx="10" fill="#1e293b" stroke="#334155"/>
+    <text x="28" y="588" fill="#94a3b8">3. skipped - password field refused</text>
+    <text x="28" y="606" fill="#64748b">Sensitive fields never reach the model</text>
+  </g>
+</svg>

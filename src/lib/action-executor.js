@@ -47,8 +47,15 @@ function isEditable(element) {
 }
 
 function setFieldValue(element, value) {
-  const view = element?.ownerDocument?.defaultView;
   const tag = String(element?.tagName || '').toLowerCase();
+  const isContentEditable = element?.isContentEditable === true || element?.contentEditable === 'true';
+
+  if (isContentEditable && tag !== 'input' && tag !== 'textarea') {
+    element.textContent = value;
+    return;
+  }
+
+  const view = element?.ownerDocument?.defaultView;
   const ctor = tag === 'textarea' ? view?.HTMLTextAreaElement : view?.HTMLInputElement;
   const descriptor = ctor?.prototype ? Object.getOwnPropertyDescriptor(ctor.prototype, 'value') : null;
 

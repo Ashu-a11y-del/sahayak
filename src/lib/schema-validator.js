@@ -68,9 +68,9 @@ export const VisualQAResponseSchema = z.object({
 });
 
 export const SkillSchema = z.object({
-  id: z.string().uuid(),
+  id: z.string().min(1).max(100),
   name: z.string().min(1).max(100),
-  description: z.string().min(1).max(500),
+  description: z.string().max(500),
   prompt: z.string().min(1),
   category: z.enum(['explain', 'translate', 'draft', 'summarize', 'custom']),
   createdAt: z.number().int(),
@@ -79,7 +79,10 @@ export const SkillSchema = z.object({
 
 export const ProfileSchema = z.object({
   name: z.string().max(100).optional(),
+  email: z.string().max(200).optional(),
+  phone: z.string().max(40).optional(),
   college: z.string().max(200).optional(),
+  location: z.string().max(200).optional(),
   skills: z.array(z.string().max(100)).max(50).optional(),
   links: z.array(z.object({
     label: z.string().max(50),

@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sahayak — your browser side-panel AI agent</title>
+  <meta name="description" content="Sahayak is a Chrome/Edge side-panel extension that reads, explains, summarises and acts on the web — with your approval on every action.">
+  <link rel="icon" href="assets/icons/icon-48.svg" type="image/svg+xml">
+  <style>
+    :root {
+      --bg: #0b1120;
+      --bg-soft: #111c33;
+      --card: #16213c;
+      --border: #24334f;
+      --text: #e6edf7;
+      --muted: #9fb0c9;
+      --accent: #3b82f6;
+      --accent-soft: #1d4ed8;
+      --green: #34d399;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(1200px 600px at 20% -10%, #1c2c4d 0%, var(--bg) 55%);
+      color: var(--text);
+      line-height: 1.6;
+    }
+
+    a { color: inherit; }
+
+    .wrap {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      backdrop-filter: blur(10px);
+      background: rgba(11, 17, 32, 0.82);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 62px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      text-decoration: none;
+    }
+
+    .brand svg { color: var(--accent); }
+
+    .nav-links {
+      display: flex;
+      gap: 22px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .nav-links a { text-decoration: none; }
+    .nav-links a:hover { color: var(--text); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: var(--accent-soft);
+      color: #fff;
+      font-weight: 600;
+      font-size: 14px;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .btn:hover { filter: brightness(1.1); }
+
+    .btn.ghost {
+      background: transparent;
+      border-color: var(--border);
+      color: var(--text);
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 48px;
+      align-items: center;
+      padding: 76px 0 56px;
+    }
+
+    .eyebrow {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.14);
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      color: #bfdbfe;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      font-size: clamp(34px, 5vw, 54px);
+      line-height: 1.1;
+      margin: 18px 0 16px;
+    }
+
+    h1 span { color: var(--accent); }
+
+    .lead {
+      color: var(--muted);
+      font-size: 17px;
+      max-width: 54ch;
+    }
+
+    .cta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin: 26px 0 18px;
+    }
+
+    .fine {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .shot {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: var(--bg-soft);
+      box-shadow: 0 24px 60px rgba(2, 6, 23, 0.55);
+    }
+
+    .shot img { display: block; width: 100%; }
+
+    section { padding: 56px 0; }
+
+    h2 {
+      font-size: clamp(24px, 3vw, 32px);
+      margin: 0 0 10px;
+    }
+
+    .section-lead { color: var(--muted); max-width: 70ch; margin: 0 0 30px; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 18px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+
+    .card h3 { margin: 12px 0 8px; font-size: 17px; }
+    .card p { margin: 0; color: var(--muted); font-size: 14px; }
+
+    .icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      display: grid;
+      place-items: center;
+      background: rgba(59, 130, 246, 0.16);
+      color: #93c5fd;
+    }
+
+    .shots {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 18px;
+      align-items: start;
+    }
+
+    .shots figure { margin: 0; }
+    .shots figcaption { color: var(--muted); font-size: 13px; margin-top: 10px; text-align: center; }
+
+    .steps {
+      counter-reset: step;
+      display: grid;
+      gap: 14px;
+      max-width: 760px;
+    }
+
+    .step {
+      counter-increment: step;
+      display: flex;
+      gap: 16px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+    }
+
+    .step::before {
+      content: counter(step);
+      flex: 0 0 32px;
+      height: 32px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: var(--accent-soft);
+      font-weight: 700;
+    }
+
+    .step h3 { margin: 0 0 4px; font-size: 16px; }
+    .step p { margin: 0; color: var(--muted); font-size: 14px; }
+
+    code {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px 6px;
+      font-size: 13px;
+    }
+
+    .note {
+      background: rgba(52, 211, 153, 0.08);
+      border: 1px solid rgba(52, 211, 153, 0.28);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      color: #d1fae5;
+      font-size: 14px;
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 26px 0 40px;
+      color: var(--muted);
+      font-size: 13px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      justify-content: space-between;
+    }
+
+    @media (max-width: 860px) {
+      .hero { grid-template-columns: 1fr; padding-top: 44px; }
+      .nav-links { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="#top">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+        </svg>
+        Sahayak
+      </a>
+      <nav class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#screenshots">Screenshots</a>
+        <a href="#install">Install</a>
+        <a href="#privacy">Privacy</a>
+      </nav>
+      <a class="btn" href="https://github.com/Ashu-a11y-del/sahayak/releases/latest">Download v1.0.0</a>
+    </div>
+  </header>
+
+  <main id="top">
+    <div class="wrap hero">
+      <div>
+        <span class="eyebrow">Chrome & Edge · Manifest V3</span>
+        <h1>Your browser side-panel <span>AI agent</span></h1>
+        <p class="lead">
+          Sahayak reads the page you are on, explains it in your language, answers questions grounded in
+          what you see, and carries out multi-step browser tasks — but only after you approve every single
+          action.
+        </p>
+        <div class="cta">
+          <a class="btn" href="https://github.com/Ashu-a11y-del/sahayak/releases/latest">Download the extension</a>
+          <a class="btn ghost" href="https://github.com/Ashu-a11y-del/sahayak#readme">Read the docs</a>
+        </div>
+        <p class="fine">Free tier friendly: Gemini Flash-Lite → Flash → Groq fallback. No account, no telemetry.</p>
+      </div>
+      <div class="shot">
+        <img src="screenshots/side-panel.svg" alt="Sahayak side panel showing an article summary" width="380" height="640">
+      </div>
+    </div>
+
+    <section id="features">
+      <div class="wrap">
+        <h2>Everything in one side panel</h2>
+        <p class="section-lead">Four weeks of work, one extension: reading, understanding, seeing and acting.</p>
+        <div class="grid">
+          <div class="card">
+            <div class="icon">📄</div>
+            <h3>Summaries that respect your page</h3>
+            <p>Article and YouTube summaries built from the real content, with key points and next steps — never from memory.</p>
+          </div>
+          <div class="card">
+            <div class="icon">💬</div>
+            <h3>Chat that stays on the page</h3>
+            <p>Ask questions about what is open. When the answer is not on the page, Sahayak says so instead of guessing.</p>
+          </div>
+          <div class="card">
+            <div class="icon">🖼️</div>
+            <h3>Screenshot Q&A</h3>
+            <p>Capture the tab or drag a region and ask what it shows. Images are compressed and never stored.</p>
+          </div>
+          <div class="card">
+            <div class="icon">🧠</div>
+            <h3>Profile memory</h3>
+            <p>Save your name, college, email and skills once. Draft replies and form filling pick them up automatically.</p>
+          </div>
+          <div class="card">
+            <div class="icon">⚡</div>
+            <h3>One-click skills</h3>
+            <p>Built-in templates for exam notes, Hinglish explanations and polite replies. Export and import your own as JSON.</p>
+          </div>
+          <div class="card">
+            <div class="icon">🛡️</div>
+            <h3>Safety rails</h3>
+            <p>Password, OTP and card fields never reach the model. Banking pages are blocked, and consequential buttons need a second confirmation.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="screenshots">
+      <div class="wrap">
+        <h2>See it in action</h2>
+        <p class="section-lead">The side panel keeps the page visible, so you always know what the agent is looking at.</p>
+        <div class="shots">
+          <figure>
+            <div class="shot"><img src="screenshots/side-panel.svg" alt="Summarize tab" width="380" height="640"></div>
+            <figcaption>Grounded page summaries</figcaption>
+          </figure>
+          <figure>
+            <div class="shot"><img src="screenshots/agent-flow.svg" alt="Agent flow" width="380" height="640"></div>
+            <figcaption>Agent proposals with an approval gate</figcaption>
+          </figure>
+          <figure>
+            <div class="shot"><img src="screenshots/skills.svg" alt="Skills list" width="380" height="640"></div>
+            <figcaption>One-click skills</figcaption>
+          </figure>
+          <figure>
+            <div class="shot"><img src="screenshots/settings.svg" alt="Settings" width="380" height="640"></div>
+            <figcaption>Keys, profile memory and blocked sites</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section id="install">
+      <div class="wrap">
+        <h2>Install in a minute</h2>
+        <p class="section-lead">Download the release zip, or build it yourself from source.</p>
+        <div class="steps">
+          <div class="step">
+            <div>
+              <h3>Download <code>sahayak-v1.0.0.zip</code></h3>
+              <p>Grab it from the GitHub release page, then unzip it into a folder you can find later.</p>
+            </div>
+          </div>
+          <div class="step">
+            <div>
+              <h3>Load the unpacked extension</h3>
+              <p>Open <code>edge://extensions</code> (or <code>chrome://extensions</code>), switch on Developer mode, choose <em>Load unpacked</em> and pick the unzipped folder.</p>
+            </div>
+          </div>
+          <div class="step">
+            <div>
+              <h3>Add your Gemini API key</h3>
+              <p>Open the Sahayak side panel, go to <strong>Settings</strong> and paste a free Gemini key. It is stored only on your device.</p>
+            </div>
+          </div>
+          <div class="step">
+            <div>
+              <h3>Try a practice task</h3>
+              <p>Run <code>npm test</code> fixtures or open any form and ask the agent to fill it in dry-run mode first.</p>
+            </div>
+          </div>
+        </div>
+        <p class="note" style="margin-top:22px;">
+          Building from source instead? <code>npm install && npm run build</code> produces the same
+          <code>dist/</code> folder you load unpacked.
+        </p>
+      </div>
+    </section>
+
+    <section id="privacy">
+      <div class="wrap">
+        <h2>Privacy is the default, not a setting</h2>
+        <p class="section-lead">Sahayak was built so that the worst thing it can do is send a page you did not ask about.</p>
+        <div class="grid">
+          <div class="card">
+            <h3>Local only</h3>
+            <p>Keys, profile, skills and logs live in <code>chrome.storage.local</code> on your machine. No account, no telemetry, no server.</p>
+          </div>
+          <div class="card">
+            <h3>Blocked where it matters</h3>
+            <p>Banking, payment, checkout and login pages are refused before any AI request. Add your own blocked domains in Settings.</p>
+          </div>
+          <div class="card">
+            <h3>Fields stay private</h3>
+            <p>Password, OTP and card fields are detected, hidden from the model and refused at execution time.</p>
+          </div>
+          <div class="card">
+            <h3>Approval for every action</h3>
+            <p>The agent proposes one action at a time. Consequential buttons need a second confirmation, and the red Stop button is always visible.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap" style="display:flex;flex-wrap:wrap;gap:14px;justify-content:space-between;">
+      <span>Sahayak v1.0.0 · MIT licensed</span>
+      <span>
+        <a href="https://github.com/Ashu-a11y-del/sahayak">Source</a> ·
+        <a href="https://github.com/Ashu-a11y-del/sahayak/releases">Releases</a> ·
+        <a href="https://github.com/Ashu-a11y-del/sahayak/issues">Report an issue</a>
+      </span>
+    </div>
+  </footer>
+</body>
+</html>

@@ -73,7 +73,10 @@ export function formatProfileForPrompt(profile) {
 
   const lines = [];
   if (profile.name) lines.push(`Name: ${profile.name}`);
+  if (profile.email) lines.push(`Email: ${profile.email}`);
+  if (profile.phone) lines.push(`Phone: ${profile.phone}`);
   if (profile.college) lines.push(`College: ${profile.college}`);
+  if (profile.location) lines.push(`Location: ${profile.location}`);
   if (profile.skills?.length) lines.push(`Skills: ${profile.skills.join(', ')}`);
   if (profile.links?.length) {
     lines.push(`Links: ${profile.links.map(link => `${link.label} -> ${link.url}`).join(', ')}`);

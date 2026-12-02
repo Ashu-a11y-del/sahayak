@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="380" height="640" viewBox="0 0 380 640" role="img" aria-label="Sahayak side panel showing an article summary">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+  </defs>
+  <rect width="380" height="640" rx="14" fill="url(#bg)"/>
+  <rect x="0" y="0" width="380" height="52" rx="14" fill="#1e293b"/>
+  <rect x="0" y="38" width="380" height="14" fill="#1e293b"/>
+  <g transform="translate(18 15)" fill="none" stroke="#60a5fa" stroke-width="2">
+    <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+  </g>
+  <text x="52" y="32" font-family="system-ui, sans-serif" font-size="16" font-weight="600" fill="#f8fafc">Sahayak</text>
+  <rect x="250" y="16" width="62" height="22" rx="11" fill="#1d4ed8"/>
+  <text x="281" y="31" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#dbeafe">Hinglish</text>
+  <rect x="320" y="16" width="46" height="22" rx="6" fill="#b91c1c"/>
+  <text x="343" y="31" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#fee2e2">Stop</text>
+
+  <g transform="translate(12 66)">
+    <rect x="0" y="0" width="70" height="26" rx="8" fill="#2563eb"/>
+    <text x="35" y="17" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#ffffff">Summarize</text>
+    <text x="105" y="17" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#94a3b8">Chat</text>
+    <text x="165" y="17" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#94a3b8">Screen</text>
+    <text x="235" y="17" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#94a3b8">Agent</text>
+    <text x="295" y="17" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#94a3b8">Skills</text>
+    <text x="352" y="17" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#94a3b8">Set</text>
+  </g>
+
+  <rect x="14" y="108" width="352" height="132" rx="12" fill="#1e293b" stroke="#334155"/>
+  <text x="30" y="132" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#f1f5f9">TL;DR</text>
+  <rect x="30" y="144" width="320" height="8" rx="4" fill="#334155"/>
+  <rect x="30" y="160" width="300" height="8" rx="4" fill="#334155"/>
+  <rect x="30" y="176" width="246" height="8" rx="4" fill="#334155"/>
+  <rect x="30" y="198" width="96" height="22" rx="11" fill="#064e3b"/>
+  <text x="78" y="213" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#6ee7b7">From page</text>
+
+  <text x="30" y="262" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#f1f5f9">Key points</text>
+  <g font-family="system-ui, sans-serif" font-size="11" fill="#cbd5e1">
+    <circle cx="33" cy="282" r="3" fill="#60a5fa"/>
+    <text x="44" y="286">Manifest V3 keeps the extension sandboxed</text>
+    <circle cx="33" cy="306" r="3" fill="#60a5fa"/>
+    <text x="44" y="310">Side panels keep the page in view</text>
+    <circle cx="33" cy="330" r="3" fill="#60a5fa"/>
+    <text x="44" y="334">Every agent action needs approval</text>
+    <circle cx="33" cy="354" r="3" fill="#60a5fa"/>
+    <text x="44" y="358">Local storage keeps keys on device</text>
+    <circle cx="33" cy="378" r="3" fill="#60a5fa"/>
+    <text x="44" y="382">Free tiers work with model fallback</text>
+  </g>
+
+  <rect x="14" y="404" width="352" height="96" rx="12" fill="#1e293b" stroke="#334155"/>
+  <text x="30" y="428" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#f1f5f9">Next steps</text>
+  <g font-family="system-ui, sans-serif" font-size="11" fill="#cbd5e1">
+    <text x="30" y="452">1. Load the unpacked build in Edge</text>
+    <text x="30" y="474">2. Paste your Gemini API key</text>
+    <text x="30" y="496">3. Ask the agent to fill a practice form</text>
+  </g>
+
+  <rect x="14" y="520" width="352" height="46" rx="12" fill="#1e293b" stroke="#334155"/>
+  <text x="30" y="548" font-family="system-ui, sans-serif" font-size="11" fill="#94a3b8">Source: developer.mozilla.org</text>
+  <rect x="14" y="580" width="352" height="38" rx="10" fill="#2563eb"/>
+  <text x="190" y="604" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#ffffff">Summarize this page</text>
+</svg>

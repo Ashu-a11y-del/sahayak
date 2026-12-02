@@ -51,6 +51,24 @@ function extractWithReadability(url) {
 }
 
 function extractVisibleText() {
+  if (!document.body) return '';
+
+  const hiddenParents = new Set();
+  const isHidden = (parent) => {
+    if (hiddenParents.has(parent)) return true;
+
+    let hidden = false;
+    try {
+      const style = window.getComputedStyle(parent);
+      hidden = style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0';
+    } catch {
+      hidden = false;
+    }
+
+    if (hidden) hiddenParents.add(parent);
+    return hidden;
+  };
+
   const walker = document.createTreeWalker(
     document.body,
     NodeFilter.SHOW_TEXT,
@@ -61,11 +79,7 @@ function extractVisibleText() {
         if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'IFRAME', 'SVG'].includes(parent.tagName)) {
           return NodeFilter.FILTER_REJECT;
         }
-
-        const style = window.getComputedStyle(parent);
-        if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
-          return NodeFilter.FILTER_REJECT;
-        }
+        if (isHidden(parent)) return NodeFilter.FILTER_REJECT;
         return NodeFilter.FILTER_ACCEPT;
       }
     }
@@ -81,6 +95,19 @@ function extractVisibleText() {
   }
 
   return texts.join('\n\n').slice(0, MAX_PAGE_CONTEXT_CHARS);
+}
+
+function getPageSafetyInfo() {
+  const passwordFields = document.querySelectorAll('input[type="password"]');
+  const cardFields = document.querySelectorAll(
+    'input[autocomplete*="cc-" i], input[name*="card" i], input[name*="cvv" i], input[name*="cvc" i]'
+  );
+
+  return {
+    hasPasswordField: passwordFields.length > 0,
+    hasCardField: cardFields.length > 0,
+    passwordFieldCount: passwordFields.length
+  };
 }
 
 function getVideoId(url) {
@@ -131,6 +158,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     case MessageType.GET_SELECTION: {
       sendResponse({ text: getSelectionText() || lastSelection, url: window.location.href });
+      return true;
+    }
+
+    case MessageType.GET_PAGE_SAFETY: {
+      sendResponse(getPageSafetyInfo());
       return true;
     }
   }

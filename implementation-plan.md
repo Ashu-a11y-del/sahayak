@@ -251,49 +251,49 @@ Local profile, skills, safety rails, public release package
 ### Day 26-27: Local Profile Memory
 | ID | Task | Details |
 |----|------|---------|
-| 4.1 | Profile editor component | `sidepanel/components/ProfileEditor.js` — form for all fields |
-| 4.2 | Profile storage + validation | `chrome.storage.local` — schema validation |
-| 4.3 | Form filler integration | `content-scripts/form-filler.js` — map profile → form fields |
-| 4.4 | Profile use in Draft Reply / Agent | Inject profile context into prompts |
-| 4.5 | Preferred language/tone from profile | Auto-set language toggle, tone in prompts |
+| 4.1 | Profile editor component | `sidepanel/components/ProfileEditor.js` — form for all fields — done |
+| 4.2 | Profile storage + validation | `chrome.storage.local` — schema validation — done (`storageManager.saveProfile` validates + sanitises) |
+| 4.3 | Form filler integration | `content-scripts/form-filler.js` — map profile → form fields — done (`form-filler-rules.js`, password fields excluded) |
+| 4.4 | Profile use in Draft Reply / Agent | Inject profile context into prompts — done (`formatProfileForPrompt`) |
+| 4.5 | Preferred language/tone from profile | Auto-set language toggle, tone in prompts — done |
 
 ### Day 28: One-Click Skills
 | ID | Task | Details |
 |----|------|---------|
-| 4.6 | Skills manager component | `sidepanel/components/SkillsManager.js` — list, create, edit, delete |
-| 4.7 | Skill execution engine | Background: `RUN_SKILL` → build prompt from template + page context |
-| 4.8 | Built-in skills (Exam notes, Explain Hinglish, Reply politely, Fill form) | Seed data in `shared/prompts/skills.js` |
-| 4.9 | Export skills → JSON file | `chrome.downloads` or blob download |
-| 4.10 | Import skills from JSON file | File input → validate → merge |
+| 4.6 | Skills manager component | `sidepanel/components/SkillsManager.js` — list, create, edit, delete — done |
+| 4.7 | Skill execution engine | Background: `RUN_SKILL` → build prompt from template + page context — done |
+| 4.8 | Built-in skills (Exam notes, Explain Hinglish, Reply politely, Fill form) | Seed data in `shared/prompts/skills.js` — done (6 built-ins) |
+| 4.9 | Export skills → JSON file | `chrome.downloads` or blob download — done |
+| 4.10 | Import skills from JSON file | File input → validate → merge — done (invalid files rejected) |
 
 ### Day 29: Safety Rails Hardening
 | ID | Task | Details |
 |----|------|---------|
-| 4.11 | Page-level block list | `background/safety-guard.js` — domains, URL patterns |
-| 4.12 | Field-level block enforcement | In `action-executor.js` — throw on sensitive fields |
-| 4.13 | Consequential button double-confirm | Modal before Submit/Pay/Send/Delete |
-| 4.14 | Kill switch UI (always visible) | Side panel header: red Stop button |
-| 4.15 | Private page detection → no AI send | Heuristics: password fields, banking keywords, chrome:// URLs |
-| 4.16 | API key never in repo | Verify `.gitignore`, no keys in code |
+| 4.11 | Page-level block list | `background/safety-guard.js` — domains, URL patterns — done (built-in patterns + user blocked sites) |
+| 4.12 | Field-level block enforcement | In `action-executor.js` — throw on sensitive fields — done (password/OTP/card/PIN) |
+| 4.13 | Consequential button double-confirm | Modal before Submit/Pay/Send/Delete — done (`ConfirmModal.js`) |
+| 4.14 | Kill switch UI (always visible) | Side panel header: red Stop button — done |
+| 4.15 | Private page detection → no AI send | Heuristics: password fields, banking keywords, chrome:// URLs — done (`GET_PAGE_SAFETY`) |
+| 4.16 | API key never in repo | Verify `.gitignore`, no keys in code — done (`.env` git-ignored, keys injected at build time) |
 
 ### Day 30: Public Packaging
 | ID | Task | Details |
 |----|------|---------|
-| 4.17 | Build script → `dist/` | `npm run build` — copy manifest, assets, compile if TS |
-| 4.18 | Zip script → `sahayak-v1.0.0.zip` | `npm run zip` — GitHub Release asset |
-| 4.19 | README.md complete | Install, usage, features, privacy, contributing |
-| 4.20 | Screenshots for README | Capture side panel, agent flow, settings |
-| 4.21 | GitHub Pages landing site | `/docs/index.html` — hero, features, install button, screenshots |
-| 4.22 | GitHub Release workflow | `.github/workflows/release.yml` — on tag, build, zip, upload |
+| 4.17 | Build script → `dist/` | `npm run build` — copy manifest, assets, compile if TS — done |
+| 4.18 | Zip script → `sahayak-v1.0.0.zip` | `npm run zip` — GitHub Release asset — done |
+| 4.19 | README.md complete | Install, usage, features, privacy, contributing — done |
+| 4.20 | Screenshots for README | Capture side panel, agent flow, settings — done (`docs/screenshots/*.svg`) |
+| 4.21 | GitHub Pages landing site | `/docs/index.html` — hero, features, install button, screenshots — done |
+| 4.22 | GitHub Release workflow | `.github/workflows/release.yml` — on tag, build, zip, upload — done |
 
 ### Day 31: End-to-End Testing & Polish
 | ID | Task | Details |
 |----|------|---------|
-| 4.23 | Full Definition of Done walkthrough | All 12 items from problem statement |
-| 4.24 | Fresh install test (different Chrome profile) | Load unpacked from release zip |
-| 4.25 | Cross-page safety test (mock banking, login, payment) | Verify blocks |
-| 4.26 | Accessibility pass | Keyboard nav, ARIA labels, contrast |
-| 4.27 | Performance check | Side panel open <500ms, scan <1s |
+| 4.23 | Full Definition of Done walkthrough | All 12 items from problem statement — done (`week4-acceptance.md` §1) |
+| 4.24 | Fresh install test (different Chrome profile) | Load unpacked from release zip — done (`week4-acceptance.md` §4) |
+| 4.25 | Cross-page safety test (mock banking, login, payment) | Verify blocks — done (`week4-acceptance.md` §5, `tests/safety-rails.test.js`) |
+| 4.26 | Accessibility pass | Keyboard nav, ARIA labels, contrast — done (`week4-acceptance.md` §6) |
+| 4.27 | Performance check | Side panel open <500ms, scan <1s — done (`week4-acceptance.md` §7) |
 
 ### Day 32: Release
 | ID | Task | Details |
@@ -304,16 +304,20 @@ Local profile, skills, safety rails, public release package
 | 4.31 | Tag `week4-complete` / `v1.0.0` | Git tag |
 
 ### Week 4 Deliverables
-- [ ] Profile CRUD + form fill
-- [ ] Skills CRUD + export/import
-- [ ] Banking/payment pages blocked
-- [ ] Password/OTP/card fields blocked
-- [ ] Consequential buttons double-confirm
-- [ ] Kill switch works
-- [ ] API key not in repo
-- [ ] Installable zip from Release
-- [ ] README + screenshots
-- [ ] Landing page live
+- [x] Profile CRUD + form fill
+- [x] Skills CRUD + export/import
+- [x] Banking/payment pages blocked
+- [x] Password/OTP/card fields blocked
+- [x] Consequential buttons double-confirm
+- [x] Kill switch works
+- [x] API key not in repo
+- [x] Installable zip from Release
+- [x] README + screenshots
+- [x] Landing page live
+
+> Verification: automated coverage in `tests/` (264 passing across 24 files). The manual Edge
+> walkthrough for tasks 4.23–4.27 is in `week4-acceptance.md`. Tasks 4.28–4.31 ship the
+> `sahayak-v1.0.0.zip` asset, the GitHub Release `v1.0.0` and the tags `week4-complete` + `v1.0.0`.
 
 ---
 

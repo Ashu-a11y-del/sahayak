@@ -9,7 +9,8 @@ export const STORAGE_KEYS = {
   PENDING_PROPOSAL: 'sahayak_pending_proposal',
   CHAT_HISTORY: 'sahayak_chat_history',
   CURRENT_PAGE_CONTEXT: 'sahayak_current_page_context',
-  LAST_SELECTION: 'sahayak_last_selection'
+  LAST_SELECTION: 'sahayak_last_selection',
+  BLOCKED_SITES: 'sahayak_blocked_sites'
 };
 
 export const DEFAULT_PREFERENCES = {
@@ -97,6 +98,7 @@ export const SELECTORS = {
 export const BLOCKED_DOMAIN_PATTERNS = [
   /banking/i,
   /payment/i,
+  /checkout/i,
   /upi/i,
   /paytm/i,
   /phonepe/i,

@@ -1,5 +1,6 @@
 import { escapeHtml } from '../utils/escape.js';
 import { ActionLog } from './ActionLog.js';
+import { ConfirmModal } from './ConfirmModal.js';
 
 export class AgentControls {
   constructor({ container, language, onStartTask, onApprove, onSkip, onStop, onDryRunToggle, onFindElement, onClearLog, maxSteps }) {
@@ -17,6 +18,7 @@ export class AgentControls {
     this.dryRun = false;
     this.logEntries = [];
     this.finding = false;
+    this.currentProposal = null;
     this.render();
   }
 
@@ -98,6 +100,10 @@ export class AgentControls {
     });
     this.actionLog.setEntries(this.logEntries);
 
+    this.confirmModal = new ConfirmModal({
+      container: document.getElementById('modalContainer') || this.container
+    });
+
     this.setupEventListeners();
     this.updateUI();
   }
@@ -128,7 +134,7 @@ export class AgentControls {
       }
     });
 
-    approveBtn.addEventListener('click', () => this.onApprove());
+    approveBtn.addEventListener('click', () => this.requestApproval());
     skipBtn.addEventListener('click', () => this.onSkip());
     stopBtn.addEventListener('click', () => this.onStop());
 
@@ -141,6 +147,30 @@ export class AgentControls {
       this.logEntries = [];
       this.actionLog.clear();
     });
+  }
+
+  requestApproval() {
+    const proposal = this.currentProposal;
+
+    if (proposal?.requiresExtraConfirm) {
+      const details = [];
+      if (proposal.target?.label) details.push(`Target: ${proposal.target.label}`);
+      if (proposal.value) details.push(`Value: ${proposal.value}`);
+      details.push('This action is hard or impossible to undo.');
+
+      this.confirmModal.show({
+        title: 'Confirm this action',
+        message: proposal.reason || 'The agent wants to perform a consequential action.',
+        details,
+        confirmLabel: 'Yes, do it',
+        cancelLabel: 'Cancel',
+        onConfirm: () => this.onApprove(),
+        onCancel: () => this.showProposal(proposal)
+      });
+      return;
+    }
+
+    this.onApprove();
   }
 
   setState(state, data = null) {
@@ -234,7 +264,16 @@ export class AgentControls {
   showProposal(proposal) {
     const content = this.container.querySelector('#proposalContent');
     const stepCounter = this.container.querySelector('#stepCounter');
-    
+    if (!content || !stepCounter) return;
+
+    this.currentProposal = proposal;
+
+    const approveBtn = this.container.querySelector('#approveBtn');
+    if (approveBtn) {
+      approveBtn.textContent = proposal.requiresExtraConfirm ? 'Confirm action' : 'Approve';
+      approveBtn.classList.toggle('btn-warning', Boolean(proposal.requiresExtraConfirm));
+    }
+
     const actionLabels = {
       click: 'Click',
       type: 'Type',

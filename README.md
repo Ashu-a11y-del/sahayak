@@ -45,9 +45,40 @@ tasks — with a human approving every single action.
 - **Action log** — every step with its proposal, decision, result and the page state it produced.
 - **Practice tasks** — three sample pages in `tests/fixtures/` to rehearse multi-step flows.
 
+### Remember & ship (Week 4)
+- **Profile memory** — save your name, email, phone, college, location, skills and links once in
+  Settings. Draft replies and the agent pick them up automatically, and **Fill form with profile**
+  types them into matching fields on the current page (password and card fields are always skipped).
+- **One-click skills** — built-in templates for exam notes, Hinglish explanations, polite replies,
+  three-line summaries, form help and interview questions. Create your own with `{{pageContext}}`,
+  `{{selection}}` and `{{profile}}` placeholders, then export or import them as JSON.
+- **Harder safety rails** — banking, payment, checkout and login pages are refused before any AI
+  request; pages with a password field are never sent to the model; consequential buttons (Submit,
+  Pay, Send, Delete…) need a second confirmation in a modal; the red **Stop** button is always
+  visible in the header; you can add your own blocked domains.
+- **Public packaging** — release zip, screenshots, landing page and an automated release workflow.
+
 ---
 
-## Install (developer build)
+## Screenshots
+
+| Side panel | Agent approval | Skills | Settings |
+| --- | --- | --- | --- |
+| <img src="docs/screenshots/side-panel.svg" alt="Side panel with a page summary" width="220"> | <img src="docs/screenshots/agent-flow.svg" alt="Agent proposal awaiting approval" width="220"> | <img src="docs/screenshots/skills.svg" alt="One-click skills list" width="220"> | <img src="docs/screenshots/settings.svg" alt="Settings with profile memory" width="220"> |
+
+---
+
+## Install
+
+### From the GitHub release (no build tools needed)
+
+1. Download **`sahayak-v1.0.0.zip`** from the [latest release](https://github.com/Ashu-a11y-del/sahayak/releases/latest).
+2. Unzip it into a folder you can find again.
+3. **Edge**: open `edge://extensions` → enable **Developer mode** → **Load unpacked** → pick the
+   unzipped folder. **Chrome**: same steps at `chrome://extensions`.
+4. Click the Sahayak toolbar icon, open **Settings** and paste your Gemini API key.
+
+### Build from source
 
 1. Install Node.js 20 or newer.
 2. Clone the repository and install dependencies:
@@ -103,9 +134,13 @@ tasks — with a human approving every single action.
 - **Only what you ask for is sent.** Page text is truncated to 15k characters before it reaches the AI
   provider, screenshots are compressed below the provider size limit and are never stored.
 - **Sensitive fields are blocked.** Password, OTP and card fields are detected and refused by the
-  scanner and the safety guard.
-- **Banking and payment pages are blocked** before any AI call is made.
-- **Nothing happens without approval.** The agent can only act after you approve a proposal.
+  scanner and the safety guard — their values never enter the action map, so they never reach the model.
+- **Banking and payment pages are blocked** before any AI call is made, and so are pages that contain
+  a password field.
+- **Nothing happens without approval.** The agent can only act after you approve a proposal, and
+  consequential buttons need a second confirmation.
+- **Profile data stays yours.** It is stored locally and is only sent to the AI provider when you use
+  it for a reply, a skill or the agent.
 
 ---
 
@@ -115,11 +150,12 @@ tasks — with a human approving every single action.
 src/
   manifest.json          MV3 manifest
   background/            service worker, api client, storage, safety, agent controller
-  content-scripts/       page reader, element scanner, badge overlay, screenshot helper
+  content-scripts/       page reader, element scanner, badge overlay, action executor, form filler
   sidepanel/             side panel UI, components, hooks, utils
   lib/                   readability bundle, schema validation, image + text helpers
   shared/                types, constants, prompt templates
 tests/                   Vitest suite
+docs/                    GitHub Pages landing site and screenshots
 ```
 
 ---
@@ -130,6 +166,8 @@ tests/                   Vitest suite
 2. Run `npm run lint`, `npm run typecheck` and `npm test` before opening a pull request.
 3. Keep prompts in `src/shared/prompts/` and AI-facing JSON validated by `src/lib/schema-validator.js`.
 4. Never commit API keys — `.env` and `dist/` are git-ignored.
+5. New user-visible strings must be escaped before they reach `innerHTML` — use
+   `src/sidepanel/utils/escape.js`.
 
 ---
 

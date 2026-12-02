@@ -8,7 +8,7 @@ import { SummarySchema, VisualQAResponseSchema, ElementSelectionSchema, validate
 import { createUserMessage } from '../lib/error-handler.js';
 import { resizeImage, cropImage } from '../lib/image-utils.js';
 import { buildVisualQAPrompt } from '../shared/prompts/visual-qa.js';
-import { buildFindElementPrompt } from '../shared/prompts/agent-loop.js';
+import { buildFindElementPrompt, formatProfileForPrompt } from '../shared/prompts/agent-loop.js';
 import { buildSummaryPrompt, buildYouTubeSummaryPrompt } from '../shared/prompts/summarization.js';
 import { buildYouTubeChapterUrl, formatTimestamp } from '../lib/timestamp-parser.js';
 import { buildChatPrompt, parseGroundedAnswer } from '../shared/prompts/chat.js';
@@ -20,6 +20,7 @@ import {
   resolveTranslationLanguage
 } from '../shared/prompts/system-prompts.js';
 import { createGroundedStreamParser } from '../lib/stream-parser.js';
+import { sendToTab } from './tab-bridge.js';
 import { YOUTUBE_URL_REGEX } from '../shared/constants.js';
 import { z } from 'zod';
 
@@ -36,11 +37,26 @@ function sendToPanel(payload) {
   }
 }
 
+let initialized = false;
+
 async function initialize() {
+  if (initialized) return;
+  initialized = true;
+
   await contextMenuManager.initialize();
   contextMenuManager.setupListener(handleMessage);
   setupSidePanelTriggers();
   await agentController.ensureRestored();
+  await applyStoredPreferences();
+}
+
+async function applyStoredPreferences() {
+  try {
+    const prefs = await storageManager.getPreferences();
+    apiClient.setDefaultModel(prefs.defaultModel);
+  } catch {
+    // fall back to the built-in defaults
+  }
 }
 
 function setupSidePanelTriggers() {
@@ -74,7 +90,7 @@ function setupSidePanelTriggers() {
 
 async function handleMessage(message, sender, sendResponse) {
   const { type } = message;
-  const tabId = sender.tab?.id || message.tabId;
+  const tabId = await resolveTabId(sender.tab?.id || message.tabId);
   const respond = (payload) => {
     if (typeof sendResponse === 'function') {
       try {
@@ -88,18 +104,59 @@ async function handleMessage(message, sender, sendResponse) {
   try {
     switch (type) {
       case MessageType.GET_SETTINGS: {
-        const [prefs, creds, profile] = await Promise.all([
+        const [prefs, creds, profile, blockedSites] = await Promise.all([
           storageManager.getPreferences(),
           storageManager.getCredentials(),
-          storageManager.getProfile()
+          storageManager.getProfile(),
+          storageManager.getBlockedSites()
         ]);
-        respond({ type: MessageType.SETTINGS, settings: { preferences: prefs, credentials: { hasGeminiKey: !!creds.geminiApiKey, hasGroqKey: !!creds.groqApiKey }, profile } });
+        respond({
+          type: MessageType.SETTINGS,
+          settings: {
+            preferences: prefs,
+            credentials: { hasGeminiKey: !!creds.geminiApiKey, hasGroqKey: !!creds.groqApiKey },
+            profile,
+            blockedSites
+          }
+        });
         break;
       }
 
       case MessageType.SAVE_SETTINGS: {
-        await storageManager.savePreferences(message.settings);
+        const { geminiApiKey, groqApiKey, ...preferences } = message.settings || {};
+        await storageManager.savePreferences(preferences);
+
+        if (typeof geminiApiKey === 'string' || typeof groqApiKey === 'string') {
+          const current = await storageManager.getCredentials();
+          await storageManager.saveCredentials({
+            geminiApiKey: typeof geminiApiKey === 'string' ? geminiApiKey.trim() : current.geminiApiKey,
+            groqApiKey: typeof groqApiKey === 'string' ? groqApiKey.trim() : current.groqApiKey
+          });
+          apiClient.clearCooldowns();
+        }
+
+        if (preferences.defaultModel) {
+          apiClient.setDefaultModel(preferences.defaultModel);
+        }
+
         respond({ success: true });
+        break;
+      }
+
+      case MessageType.CLEAR_CREDENTIAL: {
+        const current = await storageManager.getCredentials();
+        const next = message.kind === 'groq'
+          ? { ...current, groqApiKey: '' }
+          : { ...current, geminiApiKey: '' };
+        await storageManager.saveCredentials(next);
+        apiClient.clearCooldowns();
+        respond({ success: true });
+        break;
+      }
+
+      case MessageType.SAVE_BLOCKED_SITES: {
+        const sites = await storageManager.saveBlockedSites(message.sites || []);
+        respond({ success: true, sites });
         break;
       }
 
@@ -110,6 +167,11 @@ async function handleMessage(message, sender, sendResponse) {
       }
 
       case MessageType.SUMMARIZE_PAGE: {
+        if (!hasTab(tabId)) {
+          sendToPanel({ type: MessageType.ERROR, message: 'No active tab to summarize' });
+          respond({ success: false, error: 'No active tab' });
+          break;
+        }
         handleSummarizePage(tabId, message.url);
         respond({ success: true });
         break;
@@ -122,6 +184,11 @@ async function handleMessage(message, sender, sendResponse) {
       }
 
       case MessageType.PAGE_CHAT: {
+        if (!hasTab(tabId)) {
+          sendToPanel({ type: MessageType.CHAT_ERROR, error: 'No active tab to chat about' });
+          respond({ success: false, error: 'No active tab' });
+          break;
+        }
         handlePageChat(tabId, message.question, message.history);
         respond({ success: true });
         break;
@@ -146,12 +213,17 @@ async function handleMessage(message, sender, sendResponse) {
       }
 
       case MessageType.VISUAL_QA: {
-        handleVisualQA(tabId, message.image, message.question);
+        handleVisualQA(tabId, message.image, message.question, message.requestId);
         respond({ success: true });
         break;
       }
 
       case MessageType.CAPTURE_SCREENSHOT: {
+        if (!hasTab(tabId)) {
+          sendToPanel({ type: MessageType.SCREENSHOT_DATA, error: 'No active tab to capture', requestId: message.requestId });
+          respond({ success: false, error: 'No active tab' });
+          break;
+        }
         handleCaptureScreenshot(tabId, message);
         respond({ success: true });
         break;
@@ -160,34 +232,37 @@ async function handleMessage(message, sender, sendResponse) {
       case MessageType.CAPTURE_VISIBLE_TAB: {
         captureVisibleTab(tabId).then(async imageData => {
           const compressed = await resizeImage(imageData, 1920, 1920, 0.8);
-          sendToPanel({ type: MessageType.SCREENSHOT_DATA, dataUrl: compressed });
+          sendToPanel({ type: MessageType.SCREENSHOT_DATA, dataUrl: compressed, requestId: message.requestId });
         }).catch(error => {
-          sendToPanel({ type: MessageType.SCREENSHOT_DATA, error: error.message });
+          sendToPanel({ type: MessageType.SCREENSHOT_DATA, error: error.message, requestId: message.requestId });
         });
         respond({ success: true });
         break;
       }
 
       case MessageType.SCREENSHOT_REGION_SELECTED: {
-        handleRegionSelected(tabId, message.region, message.viewport);
+        handleRegionSelected(tabId, message.region, message.viewport, message.requestId);
         respond({ success: true });
         break;
       }
 
       case MessageType.SCREENSHOT_DATA: {
         if (message.error) {
-          sendToPanel({ type: MessageType.SCREENSHOT_DATA, error: message.error });
+          sendToPanel({ type: MessageType.SCREENSHOT_DATA, error: message.error, requestId: message.requestId });
         }
         respond({ success: true });
         break;
       }
 
       case MessageType.START_AGENT_TASK: {
-        try {
-          await agentController.startTask({ id: crypto.randomUUID(), instruction: message.instruction }, tabId);
-        } catch (error) {
-          sendToPanel({ type: MessageType.AGENT_ERROR, error: error.message });
+        if (!hasTab(tabId)) {
+          sendToPanel({ type: MessageType.AGENT_ERROR, error: 'No active tab to work on' });
+          respond({ success: false, error: 'No active tab' });
+          break;
         }
+        agentController
+          .startTask({ id: crypto.randomUUID(), instruction: message.instruction }, tabId)
+          .catch(error => sendToPanel({ type: MessageType.AGENT_ERROR, error: error.message }));
         respond({ success: true });
         break;
       }
@@ -211,33 +286,47 @@ async function handleMessage(message, sender, sendResponse) {
       }
 
       case MessageType.SAVE_PROFILE: {
-        await storageManager.saveProfile(message.profile);
+        try {
+          const profile = await storageManager.saveProfile(message.profile);
+          respond({ success: true, profile });
+        } catch (error) {
+          respond({ success: false, error: error.message });
+        }
+        break;
+      }
+
+      case MessageType.FILL_FORM_WITH_PROFILE: {
+        if (!hasTab(tabId)) {
+          respond({ success: false, error: 'No active tab to fill' });
+          break;
+        }
+        handleFillFormWithProfile(tabId, message.profile);
         respond({ success: true });
         break;
       }
 
       case MessageType.SAVE_SKILL: {
-        const skills = await storageManager.getSkills();
-        skills.push(message.skill);
-        await storageManager.saveSkills(skills);
-        respond({ success: true });
+        try {
+          await storageManager.saveSkill(message.skill);
+          respond({ success: true });
+        } catch (error) {
+          respond({ success: false, error: error.message });
+        }
         break;
       }
 
       case MessageType.UPDATE_SKILL: {
-        const skills = await storageManager.getSkills();
-        const index = skills.findIndex(s => s.id === message.skill.id);
-        if (index >= 0) {
-          skills[index] = message.skill;
-          await storageManager.saveSkills(skills);
+        try {
+          await storageManager.saveSkill(message.skill);
+          respond({ success: true });
+        } catch (error) {
+          respond({ success: false, error: error.message });
         }
-        respond({ success: true });
         break;
       }
 
       case MessageType.DELETE_SKILL: {
-        const skills = await storageManager.getSkills();
-        await storageManager.saveSkills(skills.filter(skill => skill.id !== message.id));
+        await storageManager.deleteSkill(message.id);
         respond({ success: true });
         break;
       }
@@ -279,18 +368,36 @@ async function handleMessage(message, sender, sendResponse) {
         break;
       }
 
+      case MessageType.CLEAR_AGENT_STATE: {
+        await agentController.stop();
+        await storageManager.clearAgentState();
+        agentController.reset();
+        respond({ success: true });
+        break;
+      }
+
       case MessageType.GET_MODEL_STATUS: {
         respond({ type: MessageType.MODEL_STATUS, status: apiClient.getStatus() });
         break;
       }
 
       case MessageType.SCAN_PAGE: {
+        if (!hasTab(tabId)) {
+          sendToPanel({ type: MessageType.ERROR, message: 'No active tab to scan' });
+          respond({ success: false, error: 'No active tab' });
+          break;
+        }
         handleScanPage(tabId);
         respond({ success: true });
         break;
       }
 
       case MessageType.FIND_ELEMENT: {
+        if (!hasTab(tabId)) {
+          sendToPanel({ type: MessageType.ELEMENT_NOT_FOUND, error: 'No active tab to search' });
+          respond({ success: false, error: 'No active tab' });
+          break;
+        }
         handleFindElement(tabId, message.query);
         respond({ success: true });
         break;
@@ -328,6 +435,21 @@ async function handleMessage(message, sender, sendResponse) {
   return true;
 }
 
+function hasTab(tabId) {
+  return typeof tabId === 'number' && Number.isFinite(tabId);
+}
+
+async function resolveTabId(tabId) {
+  if (typeof tabId === 'number' && Number.isFinite(tabId)) return tabId;
+
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    return tab?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
 async function validateApiKey(key) {
   try {
     const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${key}`);
@@ -337,15 +459,37 @@ async function validateApiKey(key) {
   }
 }
 
+async function getPageSafetyInfo(tabId) {
+  try {
+    const response = await sendToTab(tabId, { type: MessageType.GET_PAGE_SAFETY }, { inject: 'reader' });
+    return response || { hasPasswordField: false, hasCardField: false };
+  } catch {
+    return { hasPasswordField: false, hasCardField: false };
+  }
+}
+
 async function handleSummarizePage(tabId, url) {
   try {
-    const pageCheck = safetyGuard.isPageBlocked(url);
+    const blockedSites = await storageManager.getBlockedSites();
+    const pageCheck = safetyGuard.isPageBlocked(url, blockedSites);
     if (pageCheck.blocked) {
       sendToPanel({ type: MessageType.ERROR, message: `Cannot summarize: ${pageCheck.reason}` });
       return;
     }
 
-    const response = await chrome.tabs.sendMessage(tabId, { type: MessageType.EXTRACT_ARTICLE });
+    const privateCheck = safetyGuard.isPrivatePage(url, '');
+    if (privateCheck.private) {
+      sendToPanel({ type: MessageType.ERROR, message: `Cannot summarize: ${privateCheck.reason}` });
+      return;
+    }
+
+    const safety = await getPageSafetyInfo(tabId);
+    if (safety.hasPasswordField) {
+      sendToPanel({ type: MessageType.ERROR, message: 'Cannot summarize: this page has a password field, so it is never sent to the AI.' });
+      return;
+    }
+
+    const response = await sendToTab(tabId, { type: MessageType.EXTRACT_ARTICLE }, { inject: 'reader' });
     if (!response?.content) {
       sendToPanel({ type: MessageType.ERROR, message: 'Could not extract article content' });
       return;
@@ -598,7 +742,27 @@ async function streamGroundedToPanel(prompt) {
 
 async function handlePageChat(tabId, question, history) {
   try {
-    const response = await chrome.tabs.sendMessage(tabId, { type: MessageType.GET_PAGE_CONTEXT, maxChars: 15000 });
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    const blockedSites = await storageManager.getBlockedSites();
+    const pageCheck = safetyGuard.isPageBlocked(tab?.url || '', blockedSites);
+    if (pageCheck.blocked) {
+      sendToPanel({ type: MessageType.CHAT_ERROR, error: `Cannot chat about this page: ${pageCheck.reason}` });
+      return;
+    }
+
+    const privateCheck = safetyGuard.isPrivatePage(tab?.url || '', tab?.title || '');
+    if (privateCheck.private) {
+      sendToPanel({ type: MessageType.CHAT_ERROR, error: `Cannot send this page to the AI: ${privateCheck.reason}` });
+      return;
+    }
+
+    const safety = await getPageSafetyInfo(tabId);
+    if (safety.hasPasswordField) {
+      sendToPanel({ type: MessageType.CHAT_ERROR, error: 'This page has a password field, so Sahayak will not send it to the AI.' });
+      return;
+    }
+
+    const response = await sendToTab(tabId, { type: MessageType.GET_PAGE_CONTEXT, maxChars: 15000 }, { inject: 'reader' });
     if (!response?.text) {
       sendToPanel({ type: MessageType.CHAT_ERROR, error: 'Could not get page content' });
       return;
@@ -687,22 +851,22 @@ async function handleDraftReply(tabId, text, context) {
   }
 }
 
-async function handleVisualQA(tabId, image, question) {
+async function handleVisualQA(tabId, image, question, requestId = null) {
   try {
     const prefs = await storageManager.getPreferences();
     const language = prefs.language || 'english';
     const prompt = buildVisualQAPrompt(question, language);
 
     const result = await apiClient.generateWithFallback(prompt, image, VisualQAResponseSchema, true);
-    sendToPanel({ type: MessageType.VISUAL_QA_RESULT, answer: result.answer });
+    sendToPanel({ type: MessageType.VISUAL_QA_RESULT, answer: result.answer, requestId });
   } catch (error) {
-    sendToPanel({ type: MessageType.VISUAL_QA_ERROR, error: createUserMessage(error) });
+    sendToPanel({ type: MessageType.VISUAL_QA_ERROR, error: createUserMessage(error), requestId });
   }
 }
 
 export async function handleScanPage(tabId) {
   try {
-    const actionMap = await chrome.tabs.sendMessage(tabId, { type: MessageType.SCAN_ELEMENTS });
+    const actionMap = await sendToTab(tabId, { type: MessageType.SCAN_ELEMENTS }, { inject: 'scanner' });
     if (!actionMap?.elements) {
       sendToPanel({ type: MessageType.ERROR, message: 'Could not scan this page' });
       return;
@@ -721,7 +885,7 @@ export async function handleFindElement(tabId, query) {
   }
 
   try {
-    const actionMap = await chrome.tabs.sendMessage(tabId, { type: MessageType.SCAN_ELEMENTS });
+    const actionMap = await sendToTab(tabId, { type: MessageType.SCAN_ELEMENTS }, { inject: 'scanner' });
     if (!actionMap?.elements?.length) {
       sendToPanel({ type: MessageType.ELEMENT_NOT_FOUND, error: 'No interactive elements found on this page' });
       return;
@@ -729,7 +893,8 @@ export async function handleFindElement(tabId, query) {
 
     await storageManager.saveCurrentActionMap(actionMap);
 
-    const prompt = buildFindElementPrompt({ query: String(query).trim(), actionMap });
+    const safeActionMap = safetyGuard.createSafeActionMap(actionMap);
+    const prompt = buildFindElementPrompt({ query: String(query).trim(), actionMap: safeActionMap });
     const selection = await apiClient.generateWithFallback(prompt, null, ElementSelectionSchema);
 
     const validation = validateTargetExists(actionMap, selection.targetId);
@@ -742,10 +907,10 @@ export async function handleFindElement(tabId, query) {
       return;
     }
 
-    await chrome.tabs.sendMessage(tabId, {
+    await sendToTab(tabId, {
       type: MessageType.HIGHLIGHT_ELEMENT,
       targetId: selection.targetId
-    });
+    }, { inject: 'scanner' });
 
     sendToPanel({
       type: MessageType.ELEMENT_FOUND,
@@ -769,20 +934,21 @@ export async function handleFindElement(tabId, query) {
 
 async function handleRunSkill(skill, tabId) {
   try {
-    const response = await chrome.tabs.sendMessage(tabId, { type: MessageType.GET_PAGE_CONTEXT, maxChars: 15000 });
+    const response = await sendToTab(tabId, { type: MessageType.GET_PAGE_CONTEXT, maxChars: 15000 }, { inject: 'reader' });
     const pageContext = response?.text || '';
     const selection = await getSelectionFromTab(tabId);
 
     const profile = await storageManager.getProfile();
-    const profileContext = [
-      profile.name ? `Name: ${profile.name}` : '',
-      profile.college ? `College: ${profile.college}` : '',
-      profile.skills?.length ? `Skills: ${profile.skills.join(', ')}` : ''
-    ]
-      .filter(Boolean)
-      .join('\n');
+    const prefs = await storageManager.getPreferences();
+    const profileContext = formatProfileForPrompt(profile);
 
-    const prompt = buildSkillPrompt({ skill, pageContext, selection, profileContext });
+    const prompt = buildSkillPrompt({
+      skill,
+      pageContext,
+      selection,
+      profileContext,
+      language: prefs.language || profile.preferredLanguage || 'english'
+    });
 
     const result = await streamToPanel(prompt);
     sendToPanel({
@@ -794,9 +960,34 @@ async function handleRunSkill(skill, tabId) {
   }
 }
 
+async function handleFillFormWithProfile(tabId, profile) {
+  const effectiveProfile = profile && Object.keys(profile).length ? profile : await storageManager.getProfile();
+
+  try {
+    const response = await sendToTab(tabId, {
+      type: MessageType.FILL_FORM_WITH_PROFILE,
+      profile: effectiveProfile
+    }, { inject: 'filler' });
+
+    sendToPanel({
+      type: MessageType.FORM_FILLED,
+      filled: response?.filled || [],
+      skipped: response?.skipped || [],
+      error: response?.success === false ? response.error : null
+    });
+  } catch (error) {
+    sendToPanel({
+      type: MessageType.FORM_FILLED,
+      filled: [],
+      skipped: [],
+      error: 'Could not reach the page. Reload the tab and try again.'
+    });
+  }
+}
+
 async function getSelectionFromTab(tabId) {
   try {
-    const response = await chrome.tabs.sendMessage(tabId, { type: MessageType.GET_SELECTION });
+    const response = await sendToTab(tabId, { type: MessageType.GET_SELECTION }, { inject: 'reader' });
     return response?.text || '';
   } catch {
     return '';
@@ -806,26 +997,26 @@ async function getSelectionFromTab(tabId) {
 async function handleCaptureScreenshot(tabId, message) {
   try {
     if (message.region) {
-      await chrome.tabs.sendMessage(tabId, { type: MessageType.CAPTURE_SCREENSHOT, region: true });
+      await chrome.tabs.sendMessage(tabId, { type: MessageType.CAPTURE_SCREENSHOT, region: true, requestId: message.requestId });
       return;
     }
     
     const imageData = await captureVisibleTab(tabId);
     const compressed = await resizeImage(imageData, 1920, 1920, 0.8);
-    sendToPanel({ type: MessageType.SCREENSHOT_DATA, dataUrl: compressed });
+    sendToPanel({ type: MessageType.SCREENSHOT_DATA, dataUrl: compressed, requestId: message.requestId });
   } catch (error) {
-    sendToPanel({ type: MessageType.SCREENSHOT_DATA, error: `Screenshot failed: ${error.message}` });
+    sendToPanel({ type: MessageType.SCREENSHOT_DATA, error: `Screenshot failed: ${error.message}`, requestId: message.requestId });
   }
 }
 
-async function handleRegionSelected(tabId, region, viewport) {
+async function handleRegionSelected(tabId, region, viewport, requestId = null) {
   try {
     const imageData = await captureVisibleTab(tabId);
     const cropped = await cropImage(imageData, region, viewport);
     const compressed = await resizeImage(cropped, 1920, 1920, 0.8);
-    sendToPanel({ type: MessageType.SCREENSHOT_DATA, dataUrl: compressed });
+    sendToPanel({ type: MessageType.SCREENSHOT_DATA, dataUrl: compressed, requestId });
   } catch (error) {
-    sendToPanel({ type: MessageType.SCREENSHOT_DATA, error: `Region capture failed: ${error.message}` });
+    sendToPanel({ type: MessageType.SCREENSHOT_DATA, error: `Region capture failed: ${error.message}`, requestId });
   }
 }
 
@@ -833,6 +1024,12 @@ async function captureVisibleTab(tabId) {
   try {
     const tab = await chrome.tabs.get(tabId);
     const windowId = tab?.windowId ?? chrome.windows.WINDOW_ID_CURRENT;
+
+    const [activeTab] = await chrome.tabs.query({ active: true, windowId });
+    if (activeTab && activeTab.id !== tabId) {
+      throw new Error('Switch to the tab you want to capture, then try again.');
+    }
+
     return await chrome.tabs.captureVisibleTab(windowId, { format: 'png' });
   } catch (error) {
     const text = error?.message || String(error);

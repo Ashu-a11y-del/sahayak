@@ -92,6 +92,7 @@ async function buildExtension() {
       join(srcDir, 'content-scripts/page-reader.js'),
       join(srcDir, 'content-scripts/element-scanner.js'),
       join(srcDir, 'content-scripts/action-executor.js'),
+      join(srcDir, 'content-scripts/form-filler.js'),
       join(srcDir, 'content-scripts/screenshot-helper.js')
     ],
     bundle: true,

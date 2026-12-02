@@ -35,6 +35,12 @@ export function createGroundedStreamParser(options = {}) {
     const newlineIndex = buffer.indexOf('\n');
     if (newlineIndex === -1) {
       if (buffer.length < maxBufferedChars) return;
+
+      const markerMatch = /^(NOT_GROUNDED|GROUNDED)\b\s*:?\s*/i.exec(buffer);
+      if (markerMatch) {
+        grounded = markerMatch[1].toUpperCase() === GROUNDED_MARKER;
+        buffer = buffer.slice(markerMatch[0].length);
+      }
       resolved = true;
       return;
     }

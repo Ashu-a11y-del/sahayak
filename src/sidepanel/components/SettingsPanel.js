@@ -1,14 +1,17 @@
-import { DEFAULT_PREFERENCES, DEFAULT_PROFILE, TRANSLATION_LANGUAGES } from '../../shared/constants.js';
+import { DEFAULT_PREFERENCES, TRANSLATION_LANGUAGES } from '../../shared/constants.js';
+import { escapeHtml } from '../utils/escape.js';
 import { showToast } from '../utils/toast.js';
 
 export class SettingsPanel {
-  constructor({ container, language, settings, profile, onSaveSettings, onSaveProfile, onValidateApiKey }) {
+  constructor({ container, language, settings, credentials, blockedSites, onSaveSettings, onSaveBlockedSites, onClearCredential, onValidateApiKey }) {
     this.container = container;
     this.language = language;
     this.settings = { ...DEFAULT_PREFERENCES, ...settings };
-    this.profile = { ...DEFAULT_PROFILE, ...profile };
+    this.credentials = { hasGeminiKey: false, hasGroqKey: false, ...credentials };
+    this.blockedSites = Array.isArray(blockedSites) ? [...blockedSites] : [];
     this.onSaveSettings = onSaveSettings;
-    this.onSaveProfile = onSaveProfile;
+    this.onSaveBlockedSites = onSaveBlockedSites;
+    this.onClearCredential = onClearCredential;
     this.onValidateApiKey = onValidateApiKey;
     this.render();
   }
@@ -23,156 +26,147 @@ export class SettingsPanel {
       <div class="settings-panel">
         <section class="settings-section card">
           <h3 class="card-title">API Keys</h3>
-          <p class="text-muted text-sm mb-12">Your keys are stored locally and never sent to our servers.</p>
-          
+          <p class="text-muted text-sm mb-12">Your keys are stored locally in this browser and are never sent to our servers.</p>
+
           <div class="form-group">
-            <label class="label">Gemini API Key <span class="text-sm text-muted">(required)</span></label>
+            <label class="label" for="geminiKey">Gemini API Key <span class="text-sm text-muted">(required)</span></label>
             <div class="input-wrapper">
-              <input type="password" id="geminiKey" class="input" placeholder="Enter your Gemini API key" value="${this.settings.geminiApiKey || ''}">
+              <input type="password" id="geminiKey" class="input" placeholder="${this.credentials.hasGeminiKey ? 'Saved - type a new key to replace it' : 'Enter your Gemini API key'}" value="">
               <button id="toggleGeminiKey" class="btn btn-ghost btn-sm" type="button">Show</button>
             </div>
-            <button id="validateGeminiKey" class="btn btn-secondary btn-sm mt-8">Validate Key</button>
-            <p id="geminiKeyStatus" class="text-sm mt-4"></p>
+            <div class="form-actions mt-8">
+              <button id="validateGeminiKey" class="btn btn-secondary btn-sm" type="button">Validate key</button>
+              <button id="clearGeminiKey" class="btn btn-ghost btn-sm" type="button" ${this.credentials.hasGeminiKey ? '' : 'disabled'}>Remove saved key</button>
+            </div>
+            <p id="geminiKeyStatus" class="text-sm mt-4" role="status">${this.credentials.hasGeminiKey ? 'A Gemini key is saved on this device.' : 'No Gemini key saved yet.'}</p>
           </div>
-          
+
           <div class="form-group mt-16">
-            <label class="label">Groq API Key <span class="text-sm text-muted">(optional, fallback)</span></label>
+            <label class="label" for="groqKey">Groq API Key <span class="text-sm text-muted">(optional, fallback)</span></label>
             <div class="input-wrapper">
-              <input type="password" id="groqKey" class="input" placeholder="Enter your Groq API key" value="${this.settings.groqApiKey || ''}">
+              <input type="password" id="groqKey" class="input" placeholder="${this.credentials.hasGroqKey ? 'Saved - type a new key to replace it' : 'Enter your Groq API key'}" value="">
               <button id="toggleGroqKey" class="btn btn-ghost btn-sm" type="button">Show</button>
             </div>
+            <button id="clearGroqKey" class="btn btn-ghost btn-sm mt-8" type="button" ${this.credentials.hasGroqKey ? '' : 'disabled'}>Remove saved key</button>
           </div>
         </section>
-        
+
         <section class="settings-section card mt-16">
           <h3 class="card-title">Preferences</h3>
-          
+
           <div class="form-group">
-            <label class="label">Default Model</label>
+            <label class="label" for="defaultModel">Default Model</label>
             <select id="defaultModel" class="input">
               <option value="gemini-flash-lite" ${this.settings.defaultModel === 'gemini-flash-lite' ? 'selected' : ''}>Gemini Flash-Lite (fast, free)</option>
               <option value="gemini-flash" ${this.settings.defaultModel === 'gemini-flash' ? 'selected' : ''}>Gemini Flash (better reasoning)</option>
               <option value="groq" ${this.settings.defaultModel === 'groq' ? 'selected' : ''}>Groq (text only, fallback)</option>
             </select>
           </div>
-          
+
           <div class="form-group mt-12">
-            <label class="label">Default Language</label>
+            <label class="label" for="defaultLanguage">Default Language</label>
             <select id="defaultLanguage" class="input">
               <option value="english" ${this.settings.language === 'english' ? 'selected' : ''}>English</option>
               <option value="hinglish" ${this.settings.language === 'hinglish' ? 'selected' : ''}>Hinglish</option>
             </select>
           </div>
-          
+
           <div class="form-group mt-12">
-            <label class="label">Translate Language</label>
+            <label class="label" for="translateLanguage">Translate Language</label>
             <select id="translateLanguage" class="input">
-              ${TRANSLATION_LANGUAGES.map(language => `
-                <option value="${language.id}" ${this.settings.translateLanguage === language.id ? 'selected' : ''}>${language.label}</option>
+              ${TRANSLATION_LANGUAGES.map(item => `
+                <option value="${escapeHtml(item.id)}" ${this.settings.translateLanguage === item.id ? 'selected' : ''}>${escapeHtml(item.label)}</option>
               `).join('')}
             </select>
             <p class="text-sm text-muted mt-4">Used by the right-click Translate action when no language is picked from the menu.</p>
           </div>
-          
+
           <div class="form-group mt-12">
             <label class="label">
               <input type="checkbox" id="autoScan" ${this.settings.autoScanOnOpen ? 'checked' : ''}>
               Auto-scan elements on page load
             </label>
           </div>
-          
+
           <div class="form-group mt-12">
             <label class="label">
               <input type="checkbox" id="showBadges" ${this.settings.showBadges ? 'checked' : ''}>
               Show numbered badges on elements
             </label>
           </div>
-          
+
           <div class="form-group mt-12">
-            <label class="label">Max Agent Steps</label>
-            <input type="number" id="maxSteps" class="input" value="${this.settings.maxAgentSteps || 20}" min="5" max="100" style="width: 100px;">
+            <label class="label" for="maxSteps">Max Agent Steps</label>
+            <input type="number" id="maxSteps" class="input" value="${escapeHtml(String(this.settings.maxAgentSteps || 20))}" min="5" max="100" style="width: 100px;">
           </div>
-          
+
           <div class="form-group mt-12">
-            <label class="label">Theme</label>
+            <label class="label" for="theme">Theme</label>
             <select id="theme" class="input">
               <option value="system" ${this.settings.theme === 'system' ? 'selected' : ''}>System</option>
               <option value="light" ${this.settings.theme === 'light' ? 'selected' : ''}>Light</option>
               <option value="dark" ${this.settings.theme === 'dark' ? 'selected' : ''}>Dark</option>
             </select>
           </div>
+
+          <div class="form-actions mt-16">
+            <button id="saveSettingsBtn" class="btn btn-primary">Save Settings</button>
+          </div>
         </section>
-        
+
         <section class="settings-section card mt-16">
-          <h3 class="card-title">User Profile</h3>
-          <p class="text-muted text-sm mb-12">Used for form filling and personalized replies.</p>
-          
+          <h3 class="card-title">Blocked sites</h3>
+          <p class="text-muted text-sm mb-12">Sahayak never sends page content or runs the agent on these domains.</p>
           <div class="form-group">
-            <label class="label">Name</label>
-            <input type="text" id="profileName" class="input" value="${this.profile.name || ''}" placeholder="Your name">
+            <label class="label" for="blockedSiteInput">Add a domain</label>
+            <div class="input-wrapper">
+              <input type="text" id="blockedSiteInput" class="input" placeholder="example.com">
+              <button id="addBlockedSiteBtn" class="btn btn-secondary btn-sm" type="button">Add</button>
+            </div>
           </div>
-          
-          <div class="form-group mt-12">
-            <label class="label">College / Organization</label>
-            <input type="text" id="profileCollege" class="input" value="${this.profile.college || ''}" placeholder="College or organization">
-          </div>
-          
-          <div class="form-group mt-12">
-            <label class="label">Skills (comma separated)</label>
-            <input type="text" id="profileSkills" class="input" value="${(this.profile.skills || []).join(', ')}" placeholder="JavaScript, React, Python...">
-          </div>
-          
-          <div class="form-group mt-12">
-            <label class="label">Links (one per line: Label | URL)</label>
-            <textarea id="profileLinks" class="input textarea" rows="3" placeholder="GitHub | https://github.com/username&#10;LinkedIn | https://linkedin.com/in/username">${(this.profile.links || []).map(l => `${l.label} | ${l.url}`).join('\n')}</textarea>
-          </div>
-          
-          <div class="form-group mt-12">
-            <label class="label">Preferred Tone</label>
-            <select id="profileTone" class="input">
-              <option value="professional" ${this.profile.preferredTone === 'professional' ? 'selected' : ''}>Professional</option>
-              <option value="casual" ${this.profile.preferredTone === 'casual' ? 'selected' : ''}>Casual</option>
-              <option value="concise" ${this.profile.preferredTone === 'concise' ? 'selected' : ''}>Concise</option>
-            </select>
-          </div>
+          <div id="blockedSitesList" class="blocked-sites-list mt-8"></div>
         </section>
-        
-        <div class="settings-actions mt-16">
-          <button id="saveSettingsBtn" class="btn btn-primary">Save All Settings</button>
-          <button id="saveProfileBtn" class="btn btn-secondary">Save Profile</button>
-        </div>
-        
+
+        <section class="settings-section card mt-16">
+          <h3 class="card-title">Profile</h3>
+          <div id="profileEditorContainer"></div>
+        </section>
+
         <div class="divider mt-16"></div>
-        
+
         <section class="settings-section card">
           <h3 class="card-title">Danger Zone</h3>
-          <button id="clearDataBtn" class="btn btn-danger">Clear All Local Data</button>
-          <p class="text-sm text-muted mt-4">This will remove API keys, profile, skills, and action logs.</p>
+          <button id="clearDataBtn" class="btn btn-danger">Clear all local data</button>
+          <p class="text-sm text-muted mt-4">This removes API keys, profile, skills, blocked sites and action logs.</p>
         </section>
       </div>
     `;
 
     this.setupEventListeners();
+    this.renderBlockedSites();
   }
 
   setupEventListeners() {
-    const toggleGemini = this.container.querySelector('#toggleGeminiKey');
-    const toggleGroq = this.container.querySelector('#toggleGroqKey');
-    const validateGemini = this.container.querySelector('#validateGeminiKey');
-    const saveSettings = this.container.querySelector('#saveSettingsBtn');
-    const saveProfile = this.container.querySelector('#saveProfileBtn');
-    const clearData = this.container.querySelector('#clearDataBtn');
+    const on = (selector, event, handler) => {
+      const el = this.container.querySelector(selector);
+      if (el) el.addEventListener(event, handler);
+    };
 
-    toggleGemini.addEventListener('click', () => this.togglePassword('geminiKey', toggleGemini));
-    toggleGroq.addEventListener('click', () => this.togglePassword('groqKey', toggleGroq));
-    validateGemini.addEventListener('click', () => this.validateGemini());
-    saveSettings.addEventListener('click', () => this.saveSettings());
-    saveProfile.addEventListener('click', () => this.saveProfile());
-    clearData.addEventListener('click', () => this.clearAllData());
+    on('#toggleGeminiKey', 'click', () => this.togglePassword('geminiKey', '#toggleGeminiKey'));
+    on('#toggleGroqKey', 'click', () => this.togglePassword('groqKey', '#toggleGroqKey'));
+    on('#validateGeminiKey', 'click', () => this.validateGemini());
+    on('#clearGeminiKey', 'click', () => this.clearCredential('gemini'));
+    on('#clearGroqKey', 'click', () => this.clearCredential('groq'));
+    on('#saveSettingsBtn', 'click', () => this.saveSettings());
+    on('#addBlockedSiteBtn', 'click', () => this.addBlockedSite());
+    on('#clearDataBtn', 'click', () => this.clearAllData());
   }
 
-  togglePassword(inputId, button) {
+  togglePassword(inputId, buttonSelector) {
     const input = this.container.querySelector(`#${inputId}`);
+    const button = this.container.querySelector(buttonSelector);
+    if (!input || !button) return;
+
     if (input.type === 'password') {
       input.type = 'text';
       button.textContent = 'Hide';
@@ -185,9 +179,9 @@ export class SettingsPanel {
   async validateGemini() {
     const key = this.container.querySelector('#geminiKey').value.trim();
     const statusEl = this.container.querySelector('#geminiKeyStatus');
-    
+
     if (!key) {
-      statusEl.textContent = 'Please enter a key first';
+      statusEl.textContent = 'Enter a key first';
       statusEl.style.color = 'var(--warning)';
       return;
     }
@@ -196,14 +190,27 @@ export class SettingsPanel {
     statusEl.style.color = 'var(--text-secondary)';
 
     const valid = await this.onValidateApiKey(key);
-    
+
     if (valid) {
-      statusEl.textContent = '✓ Valid API key';
+      statusEl.textContent = 'Valid API key';
       statusEl.style.color = 'var(--success)';
     } else {
-      statusEl.textContent = '✗ Invalid API key';
+      statusEl.textContent = 'Invalid API key';
       statusEl.style.color = 'var(--danger)';
     }
+  }
+
+  async clearCredential(kind) {
+    const result = await this.onClearCredential(kind);
+    if (result?.success === false) {
+      showToast(result.error || 'Could not remove the key', 'error');
+      return;
+    }
+    this.credentials = {
+      ...this.credentials,
+      [kind === 'groq' ? 'hasGroqKey' : 'hasGeminiKey']: false
+    };
+    this.render();
   }
 
   async saveSettings() {
@@ -213,35 +220,74 @@ export class SettingsPanel {
       translateLanguage: this.container.querySelector('#translateLanguage').value,
       autoScanOnOpen: this.container.querySelector('#autoScan').checked,
       showBadges: this.container.querySelector('#showBadges').checked,
-      maxAgentSteps: parseInt(this.container.querySelector('#maxSteps').value) || 20,
-      theme: this.container.querySelector('#theme').value,
-      geminiApiKey: this.container.querySelector('#geminiKey').value,
-      groqApiKey: this.container.querySelector('#groqKey').value
+      maxAgentSteps: parseInt(this.container.querySelector('#maxSteps').value, 10) || 20,
+      theme: this.container.querySelector('#theme').value
     };
 
-    await this.onSaveSettings(settings);
-    this.settings = settings;
-    showToast('Settings saved', 'success');
+    const geminiApiKey = this.container.querySelector('#geminiKey').value.trim();
+    const groqApiKey = this.container.querySelector('#groqKey').value.trim();
+    if (geminiApiKey) settings.geminiApiKey = geminiApiKey;
+    if (groqApiKey) settings.groqApiKey = groqApiKey;
+
+    const result = await this.onSaveSettings(settings);
+    if (result?.success === false) {
+      showToast(result.error || 'Settings could not be saved', 'error');
+      return;
+    }
+
+    this.settings = { ...this.settings, ...settings };
+    if (geminiApiKey) this.credentials.hasGeminiKey = true;
+    if (groqApiKey) this.credentials.hasGroqKey = true;
+    this.render();
   }
 
-  async saveProfile() {
-    const linksText = this.container.querySelector('#profileLinks').value.trim();
-    const links = linksText ? linksText.split('\n').map(line => {
-      const [label, url] = line.split('|').map(s => s.trim());
-      return { label, url };
-    }).filter(l => l.label && l.url) : [];
+  async addBlockedSite() {
+    const input = this.container.querySelector('#blockedSiteInput');
+    const site = String(input.value || '').trim().toLowerCase();
 
-    const profile = {
-      name: this.container.querySelector('#profileName').value.trim(),
-      college: this.container.querySelector('#profileCollege').value.trim(),
-      skills: this.container.querySelector('#profileSkills').value.split(',').map(s => s.trim()).filter(Boolean),
-      links,
-      preferredTone: this.container.querySelector('#profileTone').value
-    };
+    if (!site) return;
 
-    await this.onSaveProfile(profile);
-    this.profile = profile;
-    showToast('Profile saved', 'success');
+    const normalized = site.replace(/^https?:\/\//, '').split('/')[0];
+    if (!normalized) return;
+
+    const sites = [...new Set([...this.blockedSites, normalized])];
+    const result = await this.onSaveBlockedSites(sites);
+    if (result?.success === false) {
+      showToast(result.error || 'Could not save the blocked site', 'error');
+      return;
+    }
+
+    this.blockedSites = result.sites || sites;
+    input.value = '';
+    this.renderBlockedSites();
+  }
+
+  async removeBlockedSite(site) {
+    const sites = this.blockedSites.filter(entry => entry !== site);
+    const result = await this.onSaveBlockedSites(sites);
+    this.blockedSites = result?.sites || sites;
+    this.renderBlockedSites();
+  }
+
+  renderBlockedSites() {
+    const listEl = this.container.querySelector('#blockedSitesList');
+    if (!listEl) return;
+
+    if (!this.blockedSites.length) {
+      listEl.innerHTML = '<p class="text-sm text-muted">No sites blocked by you yet.</p>';
+      return;
+    }
+
+    listEl.innerHTML = this.blockedSites.map(site => `
+      <div class="blocked-site-item">
+        <span>${escapeHtml(site)}</span>
+        <button class="btn btn-ghost btn-sm remove-blocked-site" data-site="${escapeHtml(site)}" type="button">Remove</button>
+      </div>
+    `).join('');
+
+    listEl.querySelectorAll('.remove-blocked-site').forEach(button => {
+      button.addEventListener('click', () => this.removeBlockedSite(button.dataset.site));
+    });
   }
 
   async clearAllData() {

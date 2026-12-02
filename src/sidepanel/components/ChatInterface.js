@@ -8,6 +8,7 @@ export class ChatInterface {
     this.onSendMessage = onSendMessage;
     this.messages = [];
     this.streamingMessage = null;
+    this.isLoading = false;
     this.render();
   }
 
@@ -76,12 +77,14 @@ export class ChatInterface {
   }
 
   handleSend() {
+    if (this.isLoading) return;
+
     const text = this.inputEl.value.trim();
     if (!text) return;
     
     this.addMessage({ role: 'user', content: text });
     this.inputEl.value = '';
-    this.sendBtn.disabled = true;
+    this.setLoading(true);
     this.onSendMessage(text);
   }
 
@@ -225,8 +228,9 @@ export class ChatInterface {
   }
 
   setLoading(isLoading) {
-    this.inputEl.disabled = isLoading;
-    this.sendBtn.disabled = isLoading || !this.inputEl.value.trim();
+    this.isLoading = Boolean(isLoading);
+    this.inputEl.disabled = this.isLoading;
+    this.sendBtn.disabled = this.isLoading || !this.inputEl.value.trim();
     
     if (isLoading) {
       this.sendBtn.innerHTML = `

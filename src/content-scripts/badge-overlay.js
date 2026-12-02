@@ -80,10 +80,19 @@ export class BadgeOverlay {
     window.addEventListener('resize', this.resizeHandler);
   }
 
+  findElement(element) {
+    if (!element?.selector) return null;
+    try {
+      return document.querySelector(element.selector);
+    } catch {
+      return null;
+    }
+  }
+
   reposition() {
     if (!this.container) return;
     for (const { badge, element } of this.badges.values()) {
-      const live = document.querySelector(element.selector);
+      const live = this.findElement(element);
       if (!live) continue;
       const rect = live.getBoundingClientRect();
       element.rect = {
@@ -110,7 +119,7 @@ export class BadgeOverlay {
     entry.badge.style.transform = 'scale(1.6)';
     entry.badge.style.boxShadow = '0 0 0 6px rgba(220,38,38,0.25), 0 2px 8px rgba(0,0,0,0.3)';
 
-    const live = document.querySelector(entry.element.selector);
+    const live = this.findElement(entry.element);
     if (live) {
       live.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
       this.pulse(entry.badge);

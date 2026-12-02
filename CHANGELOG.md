@@ -5,6 +5,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.0] — 2026-12-02
+
+First public release of Sahayak: a Chrome/Edge MV3 side-panel AI agent that reads, understands,
+sees, remembers and acts on the current page while the user stays in control of every step.
+
 ### Phase 0 — Project setup
 - Added the MV3 extension skeleton, folder layout, ESLint + Prettier configs and GitHub Actions CI.
 - Added `build.js` (esbuild bundler) with `dev`, `build` and `zip` scripts.
@@ -49,3 +54,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   fields are hidden from the model and re-checked before every execution.
 - Three practice tasks with fixtures (`tests/fixtures/`) and prompt templates
   (`src/shared/prompts/practice-tasks.js`).
+
+### Phase 4 — Week 4: Memory, Safety, Shipping
+- Local profile memory (name, email, phone, college, location, skills, links, preferred language and
+  tone) stored in `chrome.storage.local`, validated and sanitised by the storage manager.
+- "Fill form with profile" content script that types the saved profile into matching fields and
+  always skips password fields.
+- Profile injected into draft replies, skills and agent prompts.
+- One-click skills with six built-ins (exam notes, Hinglish explanation, polite reply, form help,
+  three-line summary, interview questions), custom skill creation, JSON export and import.
+- Safety rails: user-managed blocked domains, banking/payment/checkout/login URL blocking, private
+  page detection, password/OTP/card field refusal, double confirmation for consequential buttons,
+  and an always-visible kill switch in the side-panel header.
+- Privacy hardening: the element scanner never emits live values, sensitive text is redacted, the
+  action map handed to the model is a filtered safe map, and blocked pages are refused before any
+  AI request.
+- Public packaging: release zip, SVG screenshots, GitHub Pages landing page, automated release
+  workflow and a full Week 4 acceptance walkthrough (`week4-acceptance.md`).
+
+### Fixed
+- API credentials are now stored separately from preferences and are never returned to the panel.
+- Summarisation resolves the active tab in the background worker instead of relying on the panel.
+- `toGeminiSchema` now unwraps Zod effects, optionals, nullables, defaults and records, and produces
+  a correct `required` list.
+- Starting an agent task responds immediately; the detached run reports failures through the panel.
+- Service-worker `initialize()` is idempotent and restores stored preferences on wake-up.
+- Per-model cooldowns replace the global fallback switch, so a Gemini quota no longer disables Groq.
+- Streamed responses cancel their reader on error and surface provider error events.
+- Markdown rendering no longer merges consecutive list items into a single `<ul>`.
+- Chat, screenshot and visual-QA requests are keyed by request id, so overlapping requests no longer
+  overwrite each other's pending state.
+- Panel UI escapes user-controlled strings before inserting them into the DOM.

@@ -25,8 +25,31 @@ const CONSEQUENTIAL_KEYWORDS = [
   'transfer'
 ];
 
+const PRIVATE_PAGE_KEYWORDS = [
+  'login',
+  'log in',
+  'signin',
+  'sign in',
+  'banking',
+  'net banking',
+  'payment',
+  'checkout',
+  'upi',
+  'credit card',
+  'debit card',
+  'atm',
+  'wallet',
+  'crypto',
+  'account settings',
+  'security settings',
+  'change password',
+  'forgot password',
+  'reset password',
+  'otp'
+];
+
 export class SafetyGuard {
-  isPageBlocked(url) {
+  isPageBlocked(url, userBlockedSites = []) {
     try {
       const urlObj = new URL(url);
       if (SENSITIVE_SCHEMES.includes(urlObj.protocol)) {
@@ -34,6 +57,12 @@ export class SafetyGuard {
       }
       const hostname = urlObj.hostname.toLowerCase();
       const pathname = urlObj.pathname.toLowerCase();
+
+      const userMatch = this.matchesUserBlockedSite(hostname, userBlockedSites);
+      if (userMatch) {
+        return { blocked: true, reason: `Blocked by your list: ${userMatch}` };
+      }
+
       for (const pattern of BLOCKED_DOMAIN_PATTERNS) {
         if (pattern.test(hostname)) {
           return { blocked: true, reason: `Blocked domain: ${hostname}` };
@@ -48,6 +77,38 @@ export class SafetyGuard {
     } catch {
       return { blocked: true, reason: 'Invalid URL' };
     }
+  }
+
+  matchesUserBlockedSite(hostname, userBlockedSites = []) {
+    if (!Array.isArray(userBlockedSites)) return null;
+
+    for (const entry of userBlockedSites) {
+      const site = String(entry || '').trim().toLowerCase();
+      if (!site) continue;
+      if (site === hostname || hostname.endsWith(`.${site}`)) {
+        return site;
+      }
+    }
+    return null;
+  }
+
+  isPrivatePage(url, pageText = '') {
+    try {
+      const urlObj = new URL(url);
+      if (SENSITIVE_SCHEMES.includes(urlObj.protocol)) {
+        return { private: true, reason: 'Browser internal page' };
+      }
+    } catch {
+      return { private: true, reason: 'Invalid URL' };
+    }
+
+    const haystack = `${url || ''} ${pageText || ''}`.toLowerCase();
+    const match = PRIVATE_PAGE_KEYWORDS.find(keyword => haystack.includes(keyword));
+    if (match) {
+      return { private: true, reason: `Private page indicator: "${match}"` };
+    }
+
+    return { private: false };
   }
 
   isFieldSensitive(element) {

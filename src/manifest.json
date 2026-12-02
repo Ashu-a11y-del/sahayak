@@ -49,6 +49,12 @@
     },
     {
       "matches": ["<all_urls>"],
+      "js": ["content-scripts/form-filler.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
+      "matches": ["<all_urls>"],
       "js": ["content-scripts/screenshot-helper.js"],
       "run_at": "document_idle",
       "all_frames": false
@@ -66,10 +72,11 @@
   "host_permissions": [
     "<all_urls>",
     "https://generativelanguage.googleapis.com/*",
+    "https://api.groq.com/*",
     "https://www.youtube.com/*"
   ],
   "content_security_policy": {
-    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com https://www.youtube.com"
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com https://api.groq.com https://www.youtube.com"
   },
   "web_accessible_resources": [
     {

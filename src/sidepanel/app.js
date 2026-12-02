@@ -14,8 +14,8 @@ class SahayakApp {
     this.chatHistory = [];
     this.chatStore = useChat();
     this.currentSummary = null;
-    this.pendingScreenshot = null;
-    this.pendingVisualQA = null;
+    this.pendingScreenshot = new Map();
+    this.pendingVisualQA = new Map();
     this.pendingFind = null;
     this.modelStatus = null;
     
@@ -24,6 +24,7 @@ class SahayakApp {
 
   async init() {
     await this.loadSettings();
+    this.applyTheme();
     this.setupTabs();
     this.setupLanguageToggle();
     this.setupStopButton();
@@ -32,6 +33,27 @@ class SahayakApp {
     await this.checkAgentState();
     this.loadModelStatus();
     this.restoreChat();
+    this.handleInitialHash();
+  }
+
+  handleInitialHash() {
+    const hash = (window.location.hash || '').replace('#', '');
+    if (!hash) return;
+    const tab = document.querySelector(`.tab-btn[data-tab="${hash}"]`);
+    if (tab) {
+      this.switchTab(hash);
+      return;
+    }
+    if (hash === 'profile') {
+      this.switchTab('settings');
+      const editor = document.getElementById('profileEditorContainer');
+      if (editor) editor.scrollIntoView({ block: 'center' });
+    }
+  }
+
+  applyTheme() {
+    const theme = this.settings?.theme || 'system';
+    document.documentElement.setAttribute('data-theme', theme);
   }
 
   async restoreChat() {
@@ -61,7 +83,9 @@ class SahayakApp {
         if (response?.settings) {
           this.settings = response.settings.preferences;
           this.profile = response.settings.profile;
-          this.language = this.settings.language || 'english';
+          this.credentials = response.settings.credentials;
+          this.blockedSites = response.settings.blockedSites || [];
+          this.language = this.settings.language || this.profile?.preferredLanguage || 'english';
         }
         resolve();
       });
@@ -119,22 +143,36 @@ class SahayakApp {
     if (this.summarizeView) this.summarizeView.updateLanguage(this.language);
     if (this.chatInterface) this.chatInterface.updateLanguage(this.language);
     if (this.agentControls) this.agentControls.updateLanguage(this.language);
+    if (this.skillsManager) this.skillsManager.updateLanguage(this.language);
+    if (this.settingsPanel) this.settingsPanel.updateLanguage(this.language);
+    if (this.screenshotCapture) this.screenshotCapture.updateLanguage(this.language);
   }
 
   setupStopButton() {
     const btn = document.getElementById('stopAgentBtn');
+    if (!btn) return;
+
     btn.addEventListener('click', async () => {
-      await chrome.runtime.sendMessage({ type: MessageType.USER_DECISION, decision: 'stop' });
-      this.hideStopButton();
+      try {
+        await chrome.runtime.sendMessage({ type: MessageType.USER_DECISION, decision: 'stop' });
+        await chrome.runtime.sendMessage({ type: MessageType.CLEAR_AGENT_STATE });
+      } catch {
+        // the background worker may already be gone
+      }
+
+      this.agentControls?.setState('stopped', 'Stopped by user');
+      showToast('Agent stopped', 'info');
     });
   }
 
   showStopButton() {
-    document.getElementById('stopAgentBtn').style.display = 'inline-flex';
+    const btn = document.getElementById('stopAgentBtn');
+    if (btn) btn.classList.add('stop-active');
   }
 
   hideStopButton() {
-    document.getElementById('stopAgentBtn').style.display = 'none';
+    const btn = document.getElementById('stopAgentBtn');
+    if (btn) btn.classList.remove('stop-active');
   }
 
   updateStopButton(status) {
@@ -241,10 +279,29 @@ class SahayakApp {
         container: document.getElementById('settingsPanel'),
         language: this.language,
         settings: this.settings,
-        profile: this.profile,
+        credentials: this.credentials,
+        blockedSites: this.blockedSites,
         onSaveSettings: (settings) => this.saveSettings(settings),
-        onSaveProfile: (profile) => this.saveProfile(profile),
+        onSaveBlockedSites: (sites) => this.saveBlockedSites(sites),
+        onClearCredential: (kind) => this.clearCredential(kind),
         onValidateApiKey: (key) => this.validateApiKey(key)
+      });
+
+      return this.loadProfileEditor();
+    });
+  }
+
+  loadProfileEditor() {
+    return import('./components/ProfileEditor.js').then(module => {
+      const container = document.getElementById('profileEditorContainer');
+      if (!container) return;
+
+      this.profileEditor = new module.ProfileEditor({
+        container,
+        language: this.language,
+        profile: this.profile,
+        onSaveProfile: (profile) => this.saveProfile(profile),
+        onFillForm: (profile) => this.fillFormWithProfile(profile)
       });
     });
   }
@@ -265,6 +322,7 @@ class SahayakApp {
         break;
       case MessageType.CHAT_COMPLETE:
         this.chatInterface?.completeStream(message.message);
+        this.chatInterface?.setLoading(false);
         this.persistChatMessage(message.message);
         break;
       case MessageType.CHAT_ERROR:
@@ -273,6 +331,7 @@ class SahayakApp {
             this.sendChatMessage(this.lastChatQuestion);
           }
         });
+        this.chatInterface?.setLoading(false);
         showToast(message.error, 'error');
         break;
       case MessageType.ACTION_PROPOSAL:
@@ -291,30 +350,52 @@ class SahayakApp {
         this.hideStopButton();
         showToast(message.error, 'error');
         break;
-      case MessageType.VISUAL_QA_RESULT:
-        if (this.pendingVisualQA) {
-          this.pendingVisualQA.resolve(message.answer);
-          this.pendingVisualQA = null;
+      case MessageType.VISUAL_QA_RESULT: {
+        const pending = message.requestId ? this.pendingVisualQA.get(message.requestId) : null;
+        if (pending) {
+          pending.resolve(message.answer);
+          this.pendingVisualQA.delete(message.requestId);
         }
         this.screenshotCapture?.showAnswer(message.answer);
         break;
-      case MessageType.VISUAL_QA_ERROR:
-        if (this.pendingVisualQA) {
-          this.pendingVisualQA.reject(new Error(message.error));
-          this.pendingVisualQA = null;
+      }
+      case MessageType.VISUAL_QA_ERROR: {
+        const pending = message.requestId ? this.pendingVisualQA.get(message.requestId) : null;
+        if (pending) {
+          pending.reject(new Error(message.error));
+          this.pendingVisualQA.delete(message.requestId);
         }
         showToast(message.error, 'error');
         break;
-      case MessageType.SCREENSHOT_DATA:
-        if (this.pendingScreenshot) {
+      }
+      case MessageType.SCREENSHOT_DATA: {
+        const pending = message.requestId ? this.pendingScreenshot.get(message.requestId) : null;
+        if (pending) {
           if (message.error) {
-            this.pendingScreenshot.reject(new Error(message.error));
+            pending.reject(new Error(message.error));
           } else if (message.dataUrl) {
-            this.pendingScreenshot.resolve(message.dataUrl);
+            pending.resolve(message.dataUrl);
           }
-          this.pendingScreenshot = null;
+          this.pendingScreenshot.delete(message.requestId);
         }
         break;
+      }
+      case MessageType.FORM_FILLED: {
+        if (this.pendingFormFill) {
+          this.pendingFormFill({
+            success: !message.error,
+            filled: message.filled || [],
+            skipped: message.skipped || [],
+            error: message.error || null
+          });
+        }
+        if (message.error) {
+          showToast(message.error, 'error');
+        } else {
+          showToast(`Filled ${message.filled?.length || 0} field(s)`, 'success');
+        }
+        break;
+      }
       case MessageType.MODEL_STATUS:
         this.handleModelStatus(message.status);
         break;
@@ -411,15 +492,17 @@ class SahayakApp {
 
   async summarizeCurrentPage() {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (tab?.url) {
-      chrome.runtime.sendMessage({ type: MessageType.SUMMARIZE_PAGE, url: tab.url });
+    if (tab?.id) {
+      chrome.runtime.sendMessage({ type: MessageType.SUMMARIZE_PAGE, url: tab.url, tabId: tab.id });
+    } else {
+      showToast('No active tab to summarize', 'error');
     }
   }
 
   async summarizeYouTube(url) {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (tab?.url) {
-      chrome.runtime.sendMessage({ type: MessageType.SUMMARIZE_YOUTUBE, url });
+    if (tab?.id) {
+      chrome.runtime.sendMessage({ type: MessageType.SUMMARIZE_YOUTUBE, url, tabId: tab.id });
     }
   }
 
@@ -448,50 +531,63 @@ class SahayakApp {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab?.id) throw new Error('No active tab found');
 
-    return new Promise((resolve, reject) => {
-      this.pendingScreenshot = { resolve, reject };
+    const requestId = crypto.randomUUID();
 
-      if (options.region) {
-        chrome.runtime.sendMessage({
-          type: MessageType.CAPTURE_SCREENSHOT,
-          region: true,
-          tabId: tab.id
-        });
-      } else {
-        chrome.runtime.sendMessage({
-          type: MessageType.CAPTURE_SCREENSHOT,
-          tabId: tab.id
-        });
-      }
+    return new Promise((resolve, reject) => {
+      this.pendingScreenshot.set(requestId, { resolve, reject });
+
+      chrome.runtime.sendMessage({
+        type: MessageType.CAPTURE_SCREENSHOT,
+        region: Boolean(options?.region),
+        tabId: tab.id,
+        requestId
+      }).catch(() => {
+        this.pendingScreenshot.delete(requestId);
+        reject(new Error('Could not reach the extension background'));
+      });
 
       setTimeout(() => {
-        if (this.pendingScreenshot) {
-          this.pendingScreenshot.reject(new Error('Screenshot timed out'));
-          this.pendingScreenshot = null;
+        const pending = this.pendingScreenshot.get(requestId);
+        if (pending) {
+          this.pendingScreenshot.delete(requestId);
+          pending.reject(new Error('Screenshot timed out'));
         }
       }, 30000);
     });
   }
 
   async askVisualQuestion(image, question) {
+    const requestId = crypto.randomUUID();
+
     return new Promise((resolve, reject) => {
-      this.pendingVisualQA = { resolve, reject };
+      this.pendingVisualQA.set(requestId, { resolve, reject });
 
       chrome.runtime.sendMessage({
         type: MessageType.VISUAL_QA,
         image,
-        question
-      }, (response) => {
+        question,
+        requestId
+      }).then(response => {
         if (response?.error) {
-          this.pendingVisualQA?.reject(new Error(response.error));
-          this.pendingVisualQA = null;
+          const pending = this.pendingVisualQA.get(requestId);
+          if (pending) {
+            this.pendingVisualQA.delete(requestId);
+            pending.reject(new Error(response.error));
+          }
+        }
+      }).catch(() => {
+        const pending = this.pendingVisualQA.get(requestId);
+        if (pending) {
+          this.pendingVisualQA.delete(requestId);
+          pending.reject(new Error('Could not reach the extension background'));
         }
       });
 
       setTimeout(() => {
-        if (this.pendingVisualQA) {
-          this.pendingVisualQA.reject(new Error('Visual QA timed out'));
-          this.pendingVisualQA = null;
+        const pending = this.pendingVisualQA.get(requestId);
+        if (pending) {
+          this.pendingVisualQA.delete(requestId);
+          pending.reject(new Error('Visual QA timed out'));
         }
       }, 60000);
     });
@@ -572,15 +668,71 @@ class SahayakApp {
   }
 
   async saveSettings(settings) {
-    await chrome.runtime.sendMessage({ type: MessageType.SAVE_SETTINGS, settings });
+    const response = await chrome.runtime.sendMessage({ type: MessageType.SAVE_SETTINGS, settings });
+    if (response?.success === false) {
+      showToast(response.error || 'Settings could not be saved', 'error');
+      return response;
+    }
+
     this.settings = { ...this.settings, ...settings };
+    this.applyTheme();
     showToast('Settings saved', 'success');
+    return response;
+  }
+
+  async saveBlockedSites(sites) {
+    const response = await chrome.runtime.sendMessage({ type: MessageType.SAVE_BLOCKED_SITES, sites });
+    if (response?.success === false) {
+      showToast(response.error || 'Could not save the blocked sites', 'error');
+      return response;
+    }
+    this.blockedSites = response.sites || sites;
+    return response;
+  }
+
+  async clearCredential(kind) {
+    const response = await chrome.runtime.sendMessage({ type: MessageType.CLEAR_CREDENTIAL, kind });
+    if (response?.success === false) {
+      showToast(response.error || 'Could not remove the key', 'error');
+      return response;
+    }
+    showToast('Key removed', 'success');
+    return response;
   }
 
   async saveProfile(profile) {
-    await chrome.runtime.sendMessage({ type: MessageType.SAVE_PROFILE, profile });
-    this.profile = profile;
+    const response = await chrome.runtime.sendMessage({ type: MessageType.SAVE_PROFILE, profile });
+    if (response?.success === false) {
+      showToast(response.error || 'Profile could not be saved', 'error');
+      return response;
+    }
+
+    this.profile = response.profile || profile;
+    if (this.profileEditor) this.profileEditor.profile = this.profile;
     showToast('Profile saved', 'success');
+    return response;
+  }
+
+  async fillFormWithProfile(profile) {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id) {
+      return { success: false, error: 'No active tab to fill' };
+    }
+
+    await chrome.runtime.sendMessage({
+      type: MessageType.FILL_FORM_WITH_PROFILE,
+      profile,
+      tabId: tab.id
+    });
+
+    return new Promise((resolve) => {
+      const timeout = setTimeout(() => resolve({ success: false, error: 'The page did not respond' }), 15000);
+      this.pendingFormFill = (result) => {
+        clearTimeout(timeout);
+        this.pendingFormFill = null;
+        resolve(result);
+      };
+    });
   }
 
   async validateApiKey(key) {

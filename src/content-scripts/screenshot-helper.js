@@ -4,6 +4,7 @@ let selectionOverlay = null;
 let startX = 0;
 let startY = 0;
 let isSelecting = false;
+let currentRequestId = null;
 
 function createOverlay() {
   if (selectionOverlay) return selectionOverlay;
@@ -115,14 +116,15 @@ async function handleMouseUp() {
   cleanupListeners();
   
   if (rect.width < 10 || rect.height < 10) {
-    chrome.runtime.sendMessage({ type: MessageType.SCREENSHOT_DATA, error: 'Selection too small' });
+    chrome.runtime.sendMessage({ type: MessageType.SCREENSHOT_DATA, error: 'Selection too small', requestId: currentRequestId });
     return;
   }
   
   chrome.runtime.sendMessage({
     type: MessageType.SCREENSHOT_REGION_SELECTED,
     region: rect,
-    viewport: { width: window.innerWidth, height: window.innerHeight }
+    viewport: { width: window.innerWidth, height: window.innerHeight },
+    requestId: currentRequestId
   });
 }
 
@@ -137,12 +139,13 @@ function handleKeyDown(e) {
   if (e.key === 'Escape') {
     removeOverlay();
     cleanupListeners();
-    chrome.runtime.sendMessage({ type: MessageType.SCREENSHOT_DATA, error: 'Cancelled by user' });
+    chrome.runtime.sendMessage({ type: MessageType.SCREENSHOT_DATA, error: 'Cancelled by user', requestId: currentRequestId });
   }
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === MessageType.CAPTURE_SCREENSHOT) {
+    currentRequestId = message.requestId || null;
     if (message.region) {
       createOverlay();
       document.addEventListener('mousedown', handleMouseDown);
@@ -151,7 +154,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       document.addEventListener('keydown', handleKeyDown);
       sendResponse({ success: true });
     } else {
-      chrome.runtime.sendMessage({ type: MessageType.CAPTURE_VISIBLE_TAB });
+      chrome.runtime.sendMessage({ type: MessageType.CAPTURE_VISIBLE_TAB, requestId: currentRequestId });
       sendResponse({ success: true });
     }
     return true;

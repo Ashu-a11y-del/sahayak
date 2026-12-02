@@ -21,12 +21,18 @@ const TRANSIENT_DELAY_MS = 400;
 const REQUEST_TIMEOUT_MS = 30000;
 
 const ERROR_PRIORITY = {
+  [ErrorCodes.INVALID_RESPONSE]: 6,
+  [ErrorCodes.VALIDATION_FAILED]: 6,
   [ErrorCodes.RATE_LIMITED]: 5,
   [ErrorCodes.QUOTA_EXCEEDED]: 4,
   [ErrorCodes.API_KEY_INVALID]: 3,
-  [ErrorCodes.TIMEOUT]: 2,
+  [ErrorCodes.API_KEY_MISSING]: 2,
+  [ErrorCodes.TIMEOUT]: 1,
   [ErrorCodes.NETWORK_ERROR]: 1
 };
+
+const KEY_ERROR_COOLDOWN_MS = 10 * 60 * 1000;
+const QUOTA_COOLDOWN_MS = 60 * 60 * 1000;
 
 const DEFAULT_GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
 const DEFAULT_GROQ_API_KEY = process.env.GROQ_API_KEY || '';
@@ -36,6 +42,7 @@ class ApiClient {
     this.currentModelIndex = 0;
     this.abortControllers = new Map();
     this.lastError = null;
+    this.modelCooldowns = new Map();
     this.modelStatus = {
       current: MODEL_HIERARCHY[0].label,
       rateLimitedUntil: null,
@@ -63,6 +70,19 @@ class ApiClient {
     this.notifyModelStatus();
   }
 
+  setDefaultModel(modelType) {
+    if (!modelType) return;
+    const index = MODEL_HIERARCHY.findIndex(
+      model => model.type === modelType || model.label === modelType || model.name === modelType
+    );
+    if (index !== -1) this.setModelIndex(index);
+  }
+
+  clearCooldowns() {
+    this.modelCooldowns.clear();
+    this.updateModelStatus({ quotaExhausted: false, rateLimitedUntil: null, lastFailure: null });
+  }
+
   notifyModelStatus() {
     chrome.runtime.sendMessage({
       type: MessageType.MODEL_STATUS,
@@ -88,6 +108,11 @@ class ApiClient {
 
   isModelAvailable(index) {
     const model = MODEL_HIERARCHY[index];
+    if (!model) return false;
+
+    const cooldown = this.modelCooldowns.get(index);
+    if (cooldown && cooldown.until > Date.now()) return false;
+
     if (model.type === ModelType.GROQ) {
       return true;
     }
@@ -98,6 +123,29 @@ class ApiClient {
       return false;
     }
     return true;
+  }
+
+  setModelCooldown(index, ms, reason) {
+    if (index === undefined || index === null || index < 0) return;
+    this.modelCooldowns.set(index, { until: Date.now() + ms, reason });
+  }
+
+  async hasKeyFor(model) {
+    if (model.type === ModelType.GROQ) {
+      return Boolean(await this.getGroqKey());
+    }
+    return Boolean(await this.getApiKey());
+  }
+
+  getModelCandidates(requireImages = false) {
+    const entries = MODEL_HIERARCHY
+      .map((model, index) => ({ model, index }))
+      .filter(({ model }) => !requireImages || model.supportsImages);
+
+    const preferred = entries.find(entry => entry.index === this.currentModelIndex);
+    if (!preferred) return entries;
+
+    return [preferred, ...entries.filter(entry => entry.index !== this.currentModelIndex)];
   }
 
   async buildGenerationBody(prompt, imageData = null, schema = null) {
@@ -161,8 +209,13 @@ class ApiClient {
     if (!text) {
       const blockReason = data.promptFeedback?.blockReason || data.candidates?.[0]?.finishReason;
       if (blockReason) {
-        throw new Error(`Request blocked by safety filters: ${blockReason}`);
+        throw new AppError(
+          `Request blocked by safety filters: ${blockReason}`,
+          ErrorCodes.INVALID_RESPONSE,
+          400
+        );
       }
+      throw new AppError('Model returned an empty response', ErrorCodes.INVALID_RESPONSE, 502);
     }
 
     return text;
@@ -205,7 +258,11 @@ class ApiClient {
     }
 
     const data = await response.json();
-    return data.choices?.[0]?.message?.content || '';
+    const text = data.choices?.[0]?.message?.content || '';
+    if (!text) {
+      throw new AppError('Model returned an empty response', ErrorCodes.INVALID_RESPONSE, 502);
+    }
+    return text;
   }
 
   async readSseStream(response, onEvent) {
@@ -219,24 +276,33 @@ class ApiClient {
     const decoder = new TextDecoder();
     let buffer = '';
 
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
 
-      buffer += decoder.decode(value, { stream: true });
-      buffer = buffer.replace(/\r\n/g, '\n');
+        buffer += decoder.decode(value, { stream: true });
+        buffer = buffer.replace(/\r\n/g, '\n');
 
-      let boundary = buffer.indexOf('\n\n');
-      while (boundary !== -1) {
-        const raw = buffer.slice(0, boundary);
-        buffer = buffer.slice(boundary + 2);
-        onEvent(raw);
-        boundary = buffer.indexOf('\n\n');
+        let boundary = buffer.indexOf('\n\n');
+        while (boundary !== -1) {
+          const raw = buffer.slice(0, boundary);
+          buffer = buffer.slice(boundary + 2);
+          onEvent(raw);
+          boundary = buffer.indexOf('\n\n');
+        }
       }
-    }
 
-    buffer += decoder.decode();
-    if (buffer.trim()) onEvent(buffer);
+      buffer += decoder.decode();
+      if (buffer.trim()) onEvent(buffer);
+    } catch (error) {
+      try {
+        await reader.cancel();
+      } catch {
+        // reader already closed
+      }
+      throw error;
+    }
   }
 
   parseSseEvent(raw) {
@@ -286,6 +352,21 @@ class ApiClient {
       const event = this.parseSseEvent(raw);
       if (!event) return;
 
+      if (event.error) {
+        /** @type {any} */
+        const error = new Error(event.error?.message || 'Streaming request failed');
+        error.status = event.error?.code || 500;
+        throw error;
+      }
+
+      const blockReason = event.promptFeedback?.blockReason || event.candidates?.[0]?.finishReason;
+      if (blockReason && /BLOCK|SAFETY|RECITATION|PROHIBITED|SPII/i.test(String(blockReason))) {
+        /** @type {any} */
+        const error = new Error(`Request blocked by safety filters: ${blockReason}`);
+        error.status = 400;
+        throw error;
+      }
+
       const parts = event.candidates?.[0]?.content?.parts || [];
       for (const part of parts) {
         if (part.text) onChunk(part.text);
@@ -328,6 +409,13 @@ class ApiClient {
       const event = this.parseSseEvent(raw);
       if (!event) return;
 
+      if (event.error) {
+        /** @type {any} */
+        const error = new Error(event.error?.message || 'Streaming request failed');
+        error.status = 500;
+        throw error;
+      }
+
       const text = event.choices?.[0]?.delta?.content;
       if (text) onChunk(text);
     });
@@ -339,12 +427,23 @@ class ApiClient {
     this.lastError = null;
     let emitted = false;
 
-    const availableModels = MODEL_HIERARCHY
-      .map((model, index) => ({ model, index }))
-      .filter(({ model }) => !requireImages || model.supportsImages);
+    const availableModels = this.getModelCandidates(requireImages);
 
     for (const { model, index } of availableModels) {
-      if (!this.isModelAvailable(index) && index !== this.currentModelIndex) {
+      if (!this.isModelAvailable(index)) {
+        continue;
+      }
+
+      if (!(await this.hasKeyFor(model))) {
+        this.recordError(
+          new AppError(
+            `No API key configured for ${model.label}`,
+            ErrorCodes.API_KEY_MISSING,
+            401,
+            { model: model.name }
+          )
+        );
+        this.setModelCooldown(index, KEY_ERROR_COOLDOWN_MS, 'api-key');
         continue;
       }
 
@@ -371,7 +470,12 @@ class ApiClient {
 
           clearTimeout(timeoutId);
           this.unregisterController(controller, abortTag);
+          this.modelCooldowns.delete(index);
           this.updateModelStatus({ quotaExhausted: false, rateLimitedUntil: null, lastFailure: null });
+
+          if (!emitted) {
+            throw new AppError('Model returned an empty response', ErrorCodes.INVALID_RESPONSE, 502);
+          }
           return true;
         } catch (error) {
           clearTimeout(timeoutId);
@@ -426,21 +530,86 @@ class ApiClient {
     throw this.lastError || new Error('All models failed');
   }
 
-  toGeminiSchema(zodSchema) {
-    const shape = zodSchema.shape;
-    const properties = {};
-    const required = [];
-    for (const [key, value] of Object.entries(shape)) {
-      const type = value._def.typeName || 'string';
-      let jsonType = 'string';
-      if (type === 'ZodArray') jsonType = 'array';
-      else if (type === 'ZodNumber') jsonType = 'number';
-      else if (type === 'ZodBoolean') jsonType = 'boolean';
-      else if (type === 'ZodObject') jsonType = 'object';
-      properties[key] = { type: jsonType };
-      if (!value.isOptional()) required.push(key);
+  unwrapZod(schema) {
+    let current = schema;
+    for (let depth = 0; depth < 8; depth++) {
+      const def = current?._def;
+      if (!def) return current;
+      const typeName = def.typeName;
+      if (typeName === 'ZodEffects' || typeName === 'ZodOptional' || typeName === 'ZodNullable' || typeName === 'ZodDefault') {
+        current = def.schema || def.innerType;
+        continue;
+      }
+      if (typeName === 'ZodBranded' || typeName === 'ZodReadonly' || typeName === 'ZodCatch') {
+        current = def.type || def.innerType;
+        continue;
+      }
+      return current;
     }
-    return { type: 'object', properties, required };
+    return current;
+  }
+
+  toGeminiSchema(zodSchema) {
+    return this.geminiSchemaFor(zodSchema);
+  }
+
+  geminiSchemaFor(zodSchema) {
+    const schema = this.unwrapZod(zodSchema);
+    const def = schema?._def;
+    if (!def) return { type: 'string' };
+
+    switch (def.typeName) {
+      case 'ZodObject': {
+        const shape = typeof schema.shape === 'function' ? schema.shape() : schema.shape || def.shape();
+        const properties = {};
+        const required = [];
+        for (const [key, value] of Object.entries(shape || {})) {
+          const inner = this.unwrapZod(value);
+          properties[key] = this.geminiSchemaFor(inner);
+          const optional =
+            value?.isOptional?.() === true ||
+            inner?.isOptional?.() === true ||
+            def.shape?.[key]?._def?.typeName === 'ZodOptional';
+          if (!optional) {
+            required.push(key);
+          }
+        }
+        return { type: 'object', properties, required };
+      }
+      case 'ZodArray':
+        return { type: 'array', items: this.geminiSchemaFor(def.type) };
+      case 'ZodString': {
+        const values = def.values;
+        if (Array.isArray(values) && values.length) {
+          return { type: 'string', enum: values };
+        }
+        return { type: 'string' };
+      }
+      case 'ZodNumber':
+        return { type: 'number' };
+      case 'ZodBigInt':
+        return { type: 'number' };
+      case 'ZodBoolean':
+        return { type: 'boolean' };
+      case 'ZodEnum':
+        return { type: 'string', enum: def.values };
+      case 'ZodNativeEnum': {
+        const values = Object.values(def.values).filter(value => typeof value === 'string');
+        return values.length ? { type: 'string', enum: values } : { type: 'string' };
+      }
+      case 'ZodUnion':
+        return this.geminiSchemaFor(def.options?.[0]);
+      case 'ZodRecord':
+        return { type: 'object' };
+      case 'ZodTuple':
+        return { type: 'array', items: this.geminiSchemaFor(def.items?.[0]) };
+      case 'ZodNull':
+      case 'ZodUndefined':
+      case 'ZodAny':
+      case 'ZodUnknown':
+      default:
+        return { type: 'string' };
+    }
   }
 
   async ensureImageSize(dataUrl) {
@@ -451,12 +620,23 @@ class ApiClient {
   async generateWithFallback(prompt, imageData = null, schema = null, requireImages = false, options = {}) {
     this.lastError = null;
     const { abortTag = 'default' } = options;
-    const availableModels = MODEL_HIERARCHY
-      .map((model, index) => ({ model, index }))
-      .filter(({ model }) => !requireImages || model.supportsImages);
+    const availableModels = this.getModelCandidates(requireImages);
 
     for (const { model, index } of availableModels) {
-      if (!this.isModelAvailable(index) && index !== this.currentModelIndex) {
+      if (!this.isModelAvailable(index)) {
+        continue;
+      }
+
+      if (!(await this.hasKeyFor(model))) {
+        this.recordError(
+          new AppError(
+            `No API key configured for ${model.label}`,
+            ErrorCodes.API_KEY_MISSING,
+            401,
+            { model: model.name }
+          )
+        );
+        this.setModelCooldown(index, KEY_ERROR_COOLDOWN_MS, 'api-key');
         continue;
       }
 
@@ -479,6 +659,7 @@ class ApiClient {
 
           clearTimeout(timeoutId);
           this.unregisterController(controller, abortTag);
+          this.modelCooldowns.delete(index);
           this.updateModelStatus({ quotaExhausted: false, rateLimitedUntil: null, lastFailure: null });
 
           if (schema) {
@@ -493,6 +674,7 @@ class ApiClient {
 
           if (appError.code === ErrorCodes.RATE_LIMITED) {
             const retryAfterMs = (appError.details.retryAfter ?? Math.pow(2, attempt)) * 1000;
+            this.setModelCooldown(index, retryAfterMs, 'rate-limit');
             this.updateModelStatus({
               rateLimitedUntil: Date.now() + retryAfterMs,
               lastFailure: 'Rate limited'
@@ -507,11 +689,13 @@ class ApiClient {
           }
 
           if (appError.code === ErrorCodes.QUOTA_EXCEEDED) {
+            this.setModelCooldown(index, QUOTA_COOLDOWN_MS, 'quota');
             this.updateModelStatus({ quotaExhausted: true, lastFailure: 'Quota exceeded' });
             break;
           }
 
           if (appError.code === ErrorCodes.API_KEY_INVALID || appError.code === ErrorCodes.API_KEY_MISSING) {
+            this.setModelCooldown(index, KEY_ERROR_COOLDOWN_MS, 'api-key');
             this.updateModelStatus({ lastFailure: appError.message });
             break;
           }
@@ -537,12 +721,40 @@ class ApiClient {
   async validateWithRetry(rawResult, schema, prompt, imageData, requireImages) {
     try {
       return validate(schema, JSON.parse(rawResult));
-    } catch (parseError) {
+    } catch {
       const repairPrompt = `${prompt}
 
 IMPORTANT: Your previous response was not valid JSON. Return ONLY valid JSON matching the exact structure requested. No markdown, no code fences, no explanation.`;
-      const repaired = await this.callWithCurrentModel(repairPrompt, imageData, null, requireImages);
-      return validate(schema, JSON.parse(repaired));
+
+      let repaired;
+      try {
+        repaired = await this.callWithCurrentModel(repairPrompt, imageData, schema, requireImages);
+      } catch (error) {
+        throw new AppError(
+          'Model response could not be repaired',
+          ErrorCodes.INVALID_RESPONSE,
+          502,
+          { details: error.message }
+        );
+      }
+
+      let parsed;
+      try {
+        parsed = JSON.parse(repaired);
+      } catch {
+        throw new AppError('Model response was not valid JSON', ErrorCodes.INVALID_RESPONSE, 502);
+      }
+
+      try {
+        return validate(schema, parsed);
+      } catch (error) {
+        throw new AppError(
+          'Model response did not match the expected schema',
+          ErrorCodes.VALIDATION_FAILED,
+          422,
+          { details: error.message }
+        );
+      }
     }
   }
 
@@ -552,9 +764,25 @@ IMPORTANT: Your previous response was not valid JSON. Return ONLY valid JSON mat
       if (requireImages) {
         throw new AppError('Current model does not support images', ErrorCodes.INVALID_RESPONSE);
       }
-      return this.callGroq(prompt, schema);
+      const controller = new AbortController();
+      this.registerController(controller, 'repair');
+      const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+      try {
+        return await this.callGroq(prompt, schema, controller);
+      } finally {
+        clearTimeout(timeoutId);
+        this.unregisterController(controller, 'repair');
+      }
     }
-    return this.callGemini(model.name, prompt, imageData, schema);
+    const controller = new AbortController();
+    this.registerController(controller, 'repair');
+    const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      return await this.callGemini(model.name, prompt, imageData, schema, controller);
+    } finally {
+      clearTimeout(timeoutId);
+      this.unregisterController(controller, 'repair');
+    }
   }
 
   delay(ms) {

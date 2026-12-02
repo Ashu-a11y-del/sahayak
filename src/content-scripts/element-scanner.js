@@ -3,6 +3,15 @@ import { SELECTORS, MAX_SCANNED_ELEMENTS } from '../shared/constants.js';
 import { descriptorFromElement, analyzeElement } from '../lib/element-classifier.js';
 import { BadgeOverlay } from './badge-overlay.js';
 
+if (globalThis.__sahayakElementScannerLoaded) {
+  // The script was injected again by the background fallback; keep one instance.
+} else {
+  globalThis.__sahayakElementScannerLoaded = true;
+
+  runElementScanner();
+}
+
+function runElementScanner() {
 let currentActionMap = null;
 let elementIndex = 0;
 
@@ -125,7 +134,7 @@ function getElementText(element) {
   const tag = element.tagName.toLowerCase();
 
   if (tag === 'input' || tag === 'textarea') {
-    return element.value || element.placeholder || element.getAttribute('aria-label') || '';
+    return element.placeholder || element.getAttribute('aria-label') || '';
   }
   if (tag === 'select') {
     const selected = element.options[element.selectedIndex];
@@ -134,7 +143,7 @@ function getElementText(element) {
   if (tag === 'a') {
     return element.textContent.trim() || element.href;
   }
-  return element.textContent.trim() || element.getAttribute('aria-label') || element.value || '';
+  return element.textContent.trim() || element.getAttribute('aria-label') || '';
 }
 
 function getElementOptions(element) {
@@ -162,6 +171,7 @@ function scanElements() {
 
     const id = ++elementIndex;
     const options = getElementOptions(el);
+    const isSensitive = analysis.isSensitive;
 
     elements.push({
       id,
@@ -173,9 +183,9 @@ function scanElements() {
       ariaLabel: descriptor.ariaLabel,
       elementType: analysis.elementType,
       label: analysis.label,
-      text: getElementText(el).slice(0, 200),
+      text: isSensitive ? '' : getElementText(el).slice(0, 200),
       placeholder: descriptor.placeholder,
-      value: descriptor.value,
+      value: '',
       options,
       checked: /** @type {any} */ (el).checked || false,
       href: descriptor.href,
@@ -190,7 +200,7 @@ function scanElements() {
         right: rect.right
       },
       selector: generateSelector(el),
-      isSensitive: analysis.isSensitive,
+      isSensitive,
       sensitiveReason: analysis.sensitiveReason
     });
   }
@@ -204,6 +214,17 @@ function scanElements() {
   };
 }
 
+function setNativeValue(element, value) {
+  const prototype = Object.getPrototypeOf(element);
+  const descriptor = Object.getOwnPropertyDescriptor(prototype, 'value');
+
+  if (descriptor && typeof descriptor.set === 'function') {
+    descriptor.set.call(element, value);
+    return;
+  }
+  element.value = value;
+}
+
 function fillForm(fieldMap) {
   const results = {};
   for (const [selector, value] of Object.entries(fieldMap)) {
@@ -212,7 +233,7 @@ function fillForm(fieldMap) {
       if (el) {
         const field = /** @type {any} */ (el);
         field.focus();
-        field.value = value;
+        setNativeValue(field, value);
         field.dispatchEvent(new Event('input', { bubbles: true }));
         field.dispatchEvent(new Event('change', { bubbles: true }));
         results[selector] = true;
@@ -264,3 +285,4 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 });
 
 console.log('Sahayak element scanner loaded');
+}
